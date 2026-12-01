@@ -483,6 +483,7 @@ dialog.share-layer:not([open]) { display: none; }
   .activity-weekly-plot { min-height: 0; }
 }
 @media (max-width:700px) {
+  .activity-weekly .sketch-date { font-size: 14px; }
   dialog.share-layer { padding: 12px; }
   .share-dialog { max-height: calc(100dvh - 24px); }
   .share-dialog-content { padding: 18px 16px 14px; }
