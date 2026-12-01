@@ -37,7 +37,7 @@ model Action {
   reportedByKey   ApiKey?   @relation("ActionReporter", fields: [reportedByKeyId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, agentId, system, externalId])
-  @@index([workspaceId, occurredAt])
+  @@index([workspaceId, occurredAt, createdAt, id])
   @@index([workspaceId, agentName])
   @@index([agentId])
   @@index([reportedByKeyId])

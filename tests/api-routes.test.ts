@@ -8,11 +8,12 @@ import { PrismaLibSQL } from "@prisma/adapter-libsql";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ db: undefined as unknown as PrismaClient, context: vi.fn() }));
+const fixture = vi.hoisted(() => ({ db: undefined as unknown as PrismaClient, context: vi.fn(), canRead: vi.fn() }));
 vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
-vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: fixture.context }));
+vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: fixture.context, canReadWorkspace: fixture.canRead }));
 vi.mock("server-only", () => ({}));
 
+import { GET as getFeed } from "@/app/api/feed/route";
 import { GET as getActions, POST as postAction } from "@/app/api/actions/route";
 import { POST as requestConnection } from "@/app/api/connect/request/route";
 import { POST as approveConnection } from "@/app/api/connect/approve/route";
@@ -96,6 +97,34 @@ function expectPrivate(response: Response) {
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(response.headers.get("pragma")).toBe("no-cache");
 }
+
+describe("browser timeline pages", () => {
+  const feed = (query: string) => getFeed(new Request(`${origin}/api/feed?${query}`));
+
+  it("continues through tied dates after deletion and insertion, preserving workspace and search", async () => {
+    fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
+    const common = { ...report, externalId: null, workspaceId: "route-workspace", occurredAt: new Date("2026-01-01Z"), createdAt: new Date("2026-01-02Z") };
+    const ids = Array.from({ length: 50 }, (_, i) => `event-${String(i).padStart(3, "0")}`).reverse();
+    await fixture.db.action.createMany({ data: [
+      ...ids.map(id => ({ ...common, id })),
+      { ...common, id: "foreign", workspaceId: "foreign-workspace" },
+      { ...common, id: "unmatched", summary: "Different summary" },
+    ] });
+    const query = "workspaceId=route-workspace&search=sent+a+message&system=Email";
+    const response = await feed(query);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const first = await response.json();
+    expect(first.actions.map((row: { id: string }) => row.id)).toEqual(ids.slice(0, 25));
+    await fixture.db.action.delete({ where: { id: ids[24] } });
+    await fixture.db.action.create({ data: { ...common, id: "newer", createdAt: new Date("2026-01-03Z") } });
+    const last = await (await feed(`${query}&cursor=${first.nextCursor}`)).json();
+    expect(last.actions.map((row: { id: string }) => row.id)).toEqual(ids.slice(25));
+    expect(last.nextCursor).toBeNull();
+    expect((await feed(`workspaceId=foreign-workspace&cursor=${first.nextCursor}`)).status).toBe(404);
+    expect((await feed(`${query}&cursor=broken`)).status).toBe(400);
+    expect((await feed("")).status).toBe(400);
+  });
+});
 
 describe("REST action routes", () => {
   it.each([undefined, "unknown-fixture-key"])("rejects unauthenticated reads and writes (%s)", async token => {

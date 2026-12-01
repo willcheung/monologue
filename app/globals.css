@@ -514,3 +514,5 @@ dialog.share-layer:not([open]) { display: none; }
 .password-sign-in button:disabled { opacity:.6; cursor:wait; }
 .password-sign-in [role=alert] { margin:2px 0; color:var(--ink); font-size:13px; line-height:1.5; }
 .password-sign-in small { margin-top:4px; text-align:center; }
+
+.feed-pagination { padding-block: 1rem; text-align: center; }

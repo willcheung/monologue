@@ -1,11 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { ActionDetail } from "@/components/action-detail";
-import { FeedTimeline } from "@/components/feed-timeline";
+import { ScrollingFeed } from "@/components/scrolling-feed";
 import { Filters } from "@/components/filters";
 import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { getSetupContext } from "@/lib/setup-context";
-import { listActions } from "@/lib/actions";
+import { feedFilterKeys, feedFilters, listFeedPage } from "@/lib/feed-page";
 import { db } from "@/lib/db";
 import { getWorkspaceContext } from "@/lib/workspace";
 
@@ -17,36 +17,36 @@ function single(value: string | string[] | undefined) { return Array.isArray(val
 
 export default async function FeedPage({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
-  let context = await getWorkspaceContext();
-  if (!context) redirect("/sign-in");
   const requestedWorkspaceId = single(raw.workspaceId);
-  if (requestedWorkspaceId && requestedWorkspaceId !== context.workspace.id) {
-    context = await getWorkspaceContext(requestedWorkspaceId);
-    if (!context) notFound();
+  const context = await getWorkspaceContext(requestedWorkspaceId);
+  if (!context) {
+    if (requestedWorkspaceId && await getWorkspaceContext()) notFound();
+    redirect("/sign-in");
   }
   const workspaceId = context.workspace.id;
   if (single(raw.briefing) === "weekly") redirect(`/recap?workspaceId=${encodeURIComponent(workspaceId)}&briefing=weekly`);
   const params = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, single(value)])) as Record<string, string | undefined>;
-  const filters = { agentId: params.agentId, agent: params.agent, category: params.category, status: params.status, system: params.system, project: params.project, from: params.from, to: params.to, search: params.search };
-  const [actions, agents, systems, projects] = await Promise.all([
-    listActions(filters, workspaceId),
-    db.action.findMany({ where: { workspaceId }, select: { agentName: true }, distinct: ["agentName"], orderBy: { agentName: "asc" } }),
-    db.action.findMany({ where: { workspaceId }, select: { system: true }, distinct: ["system"], orderBy: { system: "asc" } }),
-    db.action.findMany({ where: { workspaceId, project: { not: null } }, select: { project: true }, distinct: ["project"], orderBy: { project: "asc" } }),
-  ]);
-  const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId } }) : null;
   const cleanParams = new URLSearchParams();
-  ["workspaceId", "agentId", "agent", "category", "status", "system", "project", "from", "to", "search"].forEach((key) => { if (params[key]) cleanParams.set(key, params[key]); });
+  for (const key of ["workspaceId", ...feedFilterKeys]) {
+    const value = params[key];
+    if (value) cleanParams.set(key, value);
+  }
   const queryString = cleanParams.toString();
-  const setup = actions.length === 0 ? await getSetupContext(context) : null;
+  const filters = feedFilters(cleanParams);
+  const page = await listFeedPage(workspaceId, filters);
+  const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId } }) : null;
+  const setup = page.actions.length === 0 && !Object.keys(filters).length ? await getSetupContext(context) : null;
 
   return <>
     <Header product signedIn={Boolean(context.user)} workspaceContext={context} />
     <main className="page-shell">
       <section className="intro"><span className="kicker">What changed?</span><h1>The things your <span className="intro-ending">agents <em>did.</em></span></h1><p>A running record of what they changed on your behalf.</p></section>
-      <Filters params={params} options={{ agents: agents.map((x) => x.agentName), systems: systems.map((x) => x.system), projects: projects.flatMap(x => x.project ? [x.project] : []) }} />
-      <div className="feed-summary"><span>{actions.length} {actions.length === 1 ? "action" : "actions"}</span><span className="live-dot">Live feed</span></div>
-      {actions.length > 0 ? <FeedTimeline actions={actions} queryString={queryString} /> : <section className="feed" aria-label="Agent actions"><div className="empty"><h2>Connect an agent</h2>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}</div></section>}
+      <Filters key={JSON.stringify([workspaceId, queryString])} params={params} workspaceId={workspaceId} />
+      <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
+      {page.actions.length === 0 && <section className="feed" aria-label="Agent actions"><div className="empty">
+        <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
+        {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
+      </div></section>}
     </main>
     {detail && <ActionDetail action={detail} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}
   </>;
