@@ -4,7 +4,12 @@ import { AlertCircle, ArrowUpRight, Clock3 } from "lucide-react";
 import { ActionIcon } from "./action-icon";
 import { categoryPresentation } from "@/lib/constants";
 
-function timeLabel(date: Date, localTime: boolean) {
+export type TimelineAction = Pick<Action, "id" | "agentName" | "summary" | "category" | "status" | "system" | "project" | "value" | "currency" | "metadata"> & {
+  occurredAt: Date | string;
+  reportedByUser?: { name: string } | null;
+};
+
+function timeLabel(date: Date | string, localTime: boolean) {
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -28,7 +33,7 @@ function summaryWithLeadingAction(summary: string) {
   return <><strong>{summary.slice(0, splitAt)}</strong>{summary.slice(splitAt)}</>;
 }
 
-export function ActionCard({ action, queryString = "", basePath = "/feed", localTime = false }: { action: Action & { reportedByUser?: { name: string } | null }; queryString?: string; basePath?: string; localTime?: boolean }) {
+export function ActionCard({ action, queryString = "", basePath = "/feed", localTime = false }: { action: TimelineAction; queryString?: string; basePath?: string; localTime?: boolean }) {
   const href = `${basePath}?${queryString ? `${queryString}&` : ""}action=${action.id}`;
   const category = categoryPresentation(action.category);
   const change = knownChange(action.metadata);
@@ -36,7 +41,7 @@ export function ActionCard({ action, queryString = "", basePath = "/feed", local
   const surfaceClass = ["timeline-surface", change ? "has-change" : "", action.status === "failed" ? "is-failed" : "", action.status === "pending" ? "is-pending" : ""].filter(Boolean).join(" ");
 
   return (
-    <Link href={href} scroll={false} className="timeline-event">
+    <Link href={href} prefetch={false} scroll={false} className="timeline-event">
       <time className="timeline-time">{timeLabel(action.occurredAt, localTime)}</time>
       <span className={`timeline-node timeline-node-${action.status}`}>
         <ActionIcon category={action.category} />

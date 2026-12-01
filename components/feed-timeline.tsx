@@ -1,10 +1,9 @@
 "use client";
 
-import type { Action } from "@prisma/client";
 import { useBrowserTime } from "@/lib/use-browser-time";
-import { ActionCard } from "./action-card";
+import { ActionCard, type TimelineAction } from "./action-card";
 
-function dateParts(dateValue: Date, localTime: boolean) {
+function dateParts(dateValue: Date | string, localTime: boolean) {
   const date = new Date(dateValue);
   const year = localTime ? date.getFullYear() : date.getUTCFullYear();
   const monthIndex = localTime ? date.getMonth() : date.getUTCMonth();
@@ -12,7 +11,7 @@ function dateParts(dateValue: Date, localTime: boolean) {
   return { date, year, monthIndex, day, key: `${year}-${monthIndex}-${day}` };
 }
 
-function calendarLabel(dateValue: Date, localTime: boolean) {
+function calendarLabel(dateValue: Date | string, localTime: boolean) {
   const { date, key, day } = dateParts(dateValue, localTime);
   const now = new Date();
   const today = dateParts(now, localTime);
@@ -28,11 +27,9 @@ function calendarLabel(dateValue: Date, localTime: boolean) {
   return { month, day, relative, accessible };
 }
 
-type AttributedAction = Action & { reportedByUser?: { name: string } | null };
-
-export function FeedTimeline({ actions, queryString, basePath = "/feed" }: { actions: AttributedAction[]; queryString: string; basePath?: string }) {
+export function FeedTimeline({ actions, queryString, basePath = "/feed" }: { actions: TimelineAction[]; queryString: string; basePath?: string }) {
   const localTime = useBrowserTime();
-  const groups = new Map<string, { date: Date; actions: AttributedAction[] }>();
+  const groups = new Map<string, { date: Date | string; actions: TimelineAction[] }>();
 
   for (const action of actions) {
     const key = dateParts(action.occurredAt, localTime).key;
