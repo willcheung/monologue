@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 
@@ -55,11 +56,16 @@ export function AgentName({ id, name, workspaceId, editable }: {
     }
   }
 
-  if (!edit) return <>
+  if (!edit) return <div className="agent-name-row">
     <h2><Link className="agent-profile-link" href={`/agents/${id}`}>{name}</Link></h2>
-    {editable && <button className="agent-edit-name" ref={trigger} type="button" disabled={refreshing}
-      aria-label={`Edit name for ${name}`} onClick={() => { setError(""); setEdit({ previous: name, draft: name }); }}>Edit name</button>}
-  </>;
+    {editable && (
+      <button className="agent-edit-name" ref={trigger} type="button" disabled={refreshing}
+        aria-label={`Edit name for ${name}`} title="Edit agent name"
+        onClick={() => { setError(""); setEdit({ previous: name, draft: name }); }}>
+        <Pencil size={14} aria-hidden="true" />
+      </button>
+    )}
+  </div>;
 
   return <form className="agent-name-form" onSubmit={save} onKeyDown={event => {
     if (event.key === "Escape" && !saving) { event.preventDefault(); setEdit(null); }

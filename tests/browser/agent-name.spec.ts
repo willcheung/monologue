@@ -5,6 +5,14 @@ test("renames one of two same-named agents inline and updates its existing recei
   await page.goto(roster);
   const card = page.getByRole("article").filter({ has: page.getByRole("link", { name: "Codex", exact: true }) }).filter({ hasText: "Alex" });
   const edit = card.getByRole("button", { name: "Edit name for Codex" });
+  await expect(edit).toBeVisible();
+  const title = (await card.getByRole("heading", { name: "Codex" }).boundingBox())!;
+  const pencil = (await edit.boundingBox())!;
+  const owner = (await card.getByText("Alex", { exact: true }).boundingBox())!;
+  expect(pencil.x - (title.x + title.width)).toBeGreaterThanOrEqual(0);
+  expect(pencil.x - (title.x + title.width)).toBeLessThanOrEqual(8);
+  expect(Math.abs((pencil.y + pencil.height / 2) - (title.y + title.height / 2))).toBeLessThan(2);
+  expect(owner.y).toBeGreaterThanOrEqual(pencil.y + pencil.height);
   await edit.click();
   const input = page.getByRole("textbox", { name: "Agent name" });
   await expect(input).toBeFocused();
