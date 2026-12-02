@@ -2,8 +2,32 @@ import "server-only";
 import { db } from "./db";
 import { listWorkspaces } from "./workspace-service";
 
-export function agentDisplayName(agent: { name: string; displayName: string | null }) {
-  return agent.displayName?.trim() || agent.name;
+import { agentDisplayName } from "./agent-names";
+import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
+import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
+
+export function canRenameAgent(workspace: { id: string; kind: string; personalOwnerId: string | null }, connectedBy: string | null, userId: string | null) {
+  if (!isCloudMode()) return workspace.id === LOCAL_WORKSPACE_ID && process.env.MONOLOGUE_DEMO_MODE !== "1";
+  return Boolean(userId && (connectedBy === userId || (connectedBy === null && workspace.kind === "personal" && workspace.personalOwnerId === userId)));
+}
+
+export async function renameAgent(workspaceId: string, agentId: string, userId: string | null, name: string, previousName: string) {
+  return db.$transaction(async tx => {
+    if (isCloudMode()) {
+      if (!userId) throw new WorkspaceError("Sign in to edit your agent.", 401);
+      await requireWorkspaceAccess(tx, workspaceId, userId);
+    }
+    const agent = await tx.agent.findFirst({
+      where: { id: agentId, workspaceId },
+      select: { name: true, displayName: true, connectedByUserId: true, workspace: { select: { id: true, kind: true, personalOwnerId: true } } },
+    });
+    if (!agent || !canRenameAgent(agent.workspace, agent.connectedByUserId, userId)) throw new WorkspaceError("You cannot rename this agent.", 403);
+    const current = agentDisplayName(agent);
+    if (name === current) return current;
+    if (current !== previousName) throw new WorkspaceError("The name changed. Refresh this page and try again.", 409);
+    await tx.agent.update({ where: { id: agentId, workspaceId }, data: { displayName: name === agent.name ? null : name } });
+    return name;
+  });
 }
 
 export async function ensureReportingAgent({
@@ -76,6 +100,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
         displayName: true,
         description: true,
         platform: true,
+        connectedByUserId: true,
         connectedByUser: { select: { name: true } },
         createdAt: true,
         _count: { select: { actions: true } },
@@ -105,6 +130,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
     workspaceId: agent.workspaceId,
     name: agentDisplayName(agent),
     platform: agent.platform,
+    connectedByUserId: agent.connectedByUserId,
     connectedByName: agent.connectedByUser?.name ?? null,
     description: agent.description,
     actionCount: agent._count.actions,
@@ -166,6 +192,6 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
     systems: systemGroups.map((item) => ({ name: item.system, count: item._count._all })).sort(byCount),
     categories: categoryGroups.map((item) => ({ name: item.category, count: item._count._all })).sort(byCount),
     commonActions: verbGroups.map((item) => ({ name: item.verb, count: item._count._all })).sort(byCount).slice(0, 6),
-    recentActions,
+    recentActions: recentActions.map(action => ({ ...action, agentName: agentDisplayName(agent) })),
   };
 }

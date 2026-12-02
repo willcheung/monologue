@@ -1,3 +1,4 @@
+import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
@@ -16,8 +17,9 @@ export async function saveReportSettings(workspaceId: string, userId: string, in
   });
 }
 export async function dailyWorkspaceReport(workspaceId: string, now = new Date()) {
-  const actions = await db.action.findMany({ where: { workspaceId, occurredAt: { gte: new Date(now.getTime()-86400000), lt: now } },
-    include: { reportedByUser: { select: { name: true } } }, orderBy: { occurredAt: "desc" } });
+  const rows = await db.action.findMany({ where: { workspaceId, occurredAt: { gte: new Date(now.getTime()-86400000), lt: now } },
+    include: { agent: actionAgent, reportedByUser: { select: { name: true } } }, orderBy: { occurredAt: "desc" } });
+  const actions = rows.map(withAgentName);
   return { actions, completed: actions.filter(action => action.status === "completed").length,
     attention: actions.filter(action => action.status !== "completed").length,
     people: new Set(actions.map(action => action.reportedByUserId).filter(Boolean)).size };

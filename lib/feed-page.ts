@@ -1,3 +1,4 @@
+import { agentDisplayName, actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { buildActionWhere, type ActionFilters } from "./actions";
 import { db } from "./db";
@@ -24,25 +25,25 @@ export function decodeFeedCursor(value: string) {
 }
 
 export async function listFeedPage(workspaceId: string, filters: ActionFilters, cursor?: z.infer<typeof cursorSchema>) {
-  const where = buildActionWhere(filters, workspaceId);
+  const where = { AND: [buildActionWhere(filters, workspaceId)] };
   if (cursor) {
     const { occurredAt, createdAt, id } = cursor;
     // The leading timestamp range lets SQLite seek directly into the timeline index.
-    where.AND = {
+    where.AND.push({
       occurredAt: { lte: occurredAt },
       OR: [
         { occurredAt: { lt: occurredAt } },
         { occurredAt, createdAt: { lt: createdAt } },
         { occurredAt, createdAt, id: { lt: id } },
       ],
-    };
+    });
   }
   const rows = await db.action.findMany({
     where,
     orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     take: pageSize + 1,
     select: {
-      id: true, occurredAt: true, createdAt: true, agentName: true, reportedByUser: { select: { name: true } },
+      id: true, occurredAt: true, createdAt: true, agentName: true, agent: actionAgent, reportedByUser: { select: { name: true } },
       summary: true, category: true, status: true, system: true, project: true, value: true, currency: true, metadata: true,
     },
   });
@@ -51,17 +52,18 @@ export async function listFeedPage(workspaceId: string, filters: ActionFilters, 
   const nextCursor = rows.length > pageSize && last
     ? Buffer.from(JSON.stringify({ occurredAt: last.occurredAt, createdAt: last.createdAt, id: last.id })).toString("base64url")
     : null;
-  return { actions, nextCursor };
+  return { actions: actions.map(withAgentName), nextCursor };
 }
 
 export async function feedOptions(workspaceId: string) {
-  const [agents, systems, projects] = await Promise.all([
-    db.action.groupBy({ where: { workspaceId }, by: ["agentName"], orderBy: { agentName: "asc" } }),
+  const [agents, legacyAgents, systems, projects] = await Promise.all([
+    db.agent.findMany({ where: { workspaceId, actions: { some: { workspaceId } } }, select: actionAgent.select }),
+    db.action.groupBy({ where: { workspaceId, agentId: null }, by: ["agentName"] }),
     db.action.groupBy({ where: { workspaceId }, by: ["system"], orderBy: { system: "asc" } }),
     db.action.groupBy({ where: { workspaceId, project: { not: null } }, by: ["project"], orderBy: { project: "asc" } }),
   ]);
   return {
-    agents: agents.map(row => row.agentName),
+    agents: [...new Set([...agents.map(agentDisplayName), ...legacyAgents.map(row => row.agentName)])].sort((a,b) => a.localeCompare(b)),
     systems: systems.map(row => row.system),
     projects: projects.flatMap(row => row.project ? [row.project] : []),
   };

@@ -77,6 +77,6 @@ export default async function AgentProfilePage({ params, searchParams }: { param
 
       <section className="agent-recent"><div className="agent-recent-heading"><div><span className="kicker">Recent activity</span><h2>Latest changes</h2><p>The 12 most recent actions from this agent.</p></div>{context.user ? <WorkspaceActivityButton workspaceId={context.workspace.id} agentId={profile.id} /> : <Link href={`/feed?agentId=${encodeURIComponent(profile.id)}`}>View all activity</Link>}</div>{profile.recentActions.length > 0 ? <FeedTimeline actions={profile.recentActions} queryString="" basePath={basePath} /> : <div className="empty"><h2>No actions yet</h2><p>This agent’s reported changes will appear here.</p></div>}</section>
     </main>
-    {detail && <ActionDetail action={detail} closeHref={basePath} />}
+    {detail && <ActionDetail action={{ ...detail, agentName: profile.name }} closeHref={basePath} />}
   </>;
 }

@@ -517,3 +517,16 @@ dialog.share-layer:not([open]) { display: none; }
 .password-sign-in small { margin-top:4px; text-align:center; }
 
 .feed-pagination { padding-block: 1rem; text-align: center; }
+
+.agent-card { position: relative; }
+.agent-card-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.agent-profile-link::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.agent-profile-link:focus-visible::after { outline: 2px solid var(--accent); }
+.agent-edit-name, .agent-name-form { position: relative; z-index: 1; }
+.agent-edit-name { background: none; border: 0; color: var(--muted); padding: 6px 0; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.agent-name-form { display: grid; gap: 6px; margin-block: 4px; }
+.agent-name-form label { font-size: 12px; color: var(--muted); }
+.agent-name-form input { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 16px; }
+.agent-name-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-name-form button { padding: 6px 10px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.agent-name-form button[type=submit] { background: var(--ink); color: white; }

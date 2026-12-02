@@ -30,12 +30,14 @@ describe("action validation", () => {
 });
 
 describe("filters", () => {
-  it("builds exact filters and a five-field text search", () => {
+  it("filters by the current agent name and searches display names alongside receipt text", () => {
     const where = buildActionWhere({ agent:"Codex", category:"code", search:"GitHub" }, "workspace-1");
     expect(where.workspaceId).toBe("workspace-1");
-    expect(where.agentName).toBe("Codex");
+    expect(where.AND).toEqual({ OR: [
+      { agent: { displayName: "Codex" } }, { agent: { displayName: null, name: "Codex" } }, { agentId: null, agentName: "Codex" },
+    ] });
     expect(where.category).toBe("code");
-    expect(where.OR).toHaveLength(5);
+    expect(where.OR).toContainEqual({ agent: { displayName: { contains: "GitHub" } } });
   });
 
   it("ignores invalid enum filters", () => {
