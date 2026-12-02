@@ -523,7 +523,26 @@ dialog.share-layer:not([open]) { display: none; }
 .agent-profile-link::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
 .agent-profile-link:focus-visible::after { outline: 2px solid var(--accent); }
 .agent-edit-name, .agent-name-form { position: relative; z-index: 1; }
-.agent-edit-name { background: none; border: 0; color: var(--muted); padding: 6px 0; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.agent-name-row { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.agent-name-row h2 { min-width: 0; margin: 0; }
+.agent-edit-name {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.agent-edit-name:hover, .agent-edit-name:focus-visible { color: var(--ink); background: var(--paper); }
+.agent-edit-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .agent-edit-name { width: 44px; height: 44px; }
+}
 .agent-name-form { display: grid; gap: 6px; margin-block: 4px; }
 .agent-name-form label { font-size: 12px; color: var(--muted); }
 .agent-name-form input { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 16px; }
