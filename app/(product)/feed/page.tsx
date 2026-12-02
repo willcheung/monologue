@@ -6,6 +6,7 @@ import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { getSetupContext } from "@/lib/setup-context";
 import { feedFilterKeys, feedFilters, listFeedPage } from "@/lib/feed-page";
+import { actionAgent, withAgentName } from "@/lib/agent-names";
 import { db } from "@/lib/db";
 import { getWorkspaceContext } from "@/lib/workspace";
 
@@ -34,7 +35,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const queryString = cleanParams.toString();
   const filters = feedFilters(cleanParams);
   const page = await listFeedPage(workspaceId, filters);
-  const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId } }) : null;
+  const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId }, include: { agent: actionAgent } }) : null;
   const setup = page.actions.length === 0 && !Object.keys(filters).length ? await getSetupContext(context) : null;
 
   return <>
@@ -48,6 +49,6 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
       </div></section>}
     </main>
-    {detail && <ActionDetail action={detail} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}
+    {detail && <ActionDetail action={withAgentName(detail)} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}
   </>;
 }

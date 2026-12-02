@@ -13,6 +13,8 @@ vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
 vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: fixture.context, canReadWorkspace: fixture.canRead }));
 vi.mock("server-only", () => ({}));
 
+import { PATCH as rename } from "@/app/api/agents/[agentId]/name/route";
+import { readTimeline } from "@/lib/mcp-timeline";
 import { GET as getFeed } from "@/app/api/feed/route";
 import { GET as getActions, POST as postAction } from "@/app/api/actions/route";
 import { POST as requestConnection } from "@/app/api/connect/request/route";
@@ -97,6 +99,53 @@ function expectPrivate(response: Response) {
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(response.headers.get("pragma")).toBe("no-cache");
 }
+
+describe("agent display names", () => {
+  function patch(id: string, name: string, previousName = "Connected agent", workspaceId = "route-workspace", requestOrigin = origin) {
+    return rename(new Request(`${origin}/api/agents/${id}/name`, { method: "PATCH",
+      headers: { Origin: requestOrigin, "x-monologue-workspace": workspaceId, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, previousName }),
+    }), { params: Promise.resolve({ agentId: id }) });
+  }
+
+  it("shows the current name on old and new receipts, keeps the original identity and accepts retries", async () => {
+    const key = await createKey();
+    const posted = await (await postAction(actionRequest("POST", key.key, report))).json();
+    const before = await fixture.db.action.findUniqueOrThrow({ where: { id: posted.id } });
+    const agentId = before.agentId!;
+    expect((await patch(agentId, "  Ledger  ")).status).toBe(200);
+    expect((await patch(agentId, "Ledger")).status).toBe(200);
+    expect((await patch(agentId, "Stale name")).status).toBe(409);
+    expect(await fixture.db.action.findUnique({ where: { id: posted.id } })).toEqual(before);
+    expect(await fixture.db.agent.findUnique({ where: { id: agentId } })).toMatchObject({ name: "Connected agent", displayName: "Ledger" });
+    expect(await (await postAction(actionRequest("POST", key.key, report))).json()).toMatchObject({ id: before.id, duplicate: true });
+    await postAction(actionRequest("POST", key.key, { ...report, externalId: "next" }));
+    fixture.canRead.mockResolvedValue(true);
+    const filtered = await (await getFeed(new Request(`${origin}/api/feed?workspaceId=route-workspace&agent=Ledger&search=Ledger`))).json();
+    expect(filtered.actions.map((row: { agentName: string }) => row.agentName)).toEqual(["Ledger", "Ledger"]);
+    expect(await readTimeline({ agentName: "Ledger", limit: 25 }, "route-workspace")).toMatchObject({
+      actions: [{ agentId, agentName: "Ledger" }, { agentId, agentName: "Ledger" }],
+    });
+    expect((await patch(agentId, "Connected agent", "Ledger")).status).toBe(200);
+    expect(await fixture.db.agent.findUnique({ where: { id: agentId } })).toMatchObject({ displayName: null });
+  });
+
+  it("rejects invalid, cross-origin, cross-workspace and non-owner updates", async () => {
+    const workspace = await createSharedWorkspace("route-owner", "Agent names test");
+    const agent = await fixture.db.agent.create({ data: { workspaceId: workspace.id, name: "Connected agent", connectedByUserId: "route-member" } });
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace });
+    expect((await patch(agent.id, "Other", undefined, workspace.id)).status).toBe(403);
+    expect((await patch(agent.id, "Other")).status).toBe(403);
+    fixture.context.mockResolvedValue({ user: { id: "route-member" }, workspace });
+    expect((await patch(agent.id, "Other", undefined, workspace.id)).status).toBe(403);
+    await fixture.db.workspaceMember.create({ data: { workspaceId: workspace.id, userId: "route-member", role: "member" } });
+    for (const name of ["  ", "x".repeat(101)]) expect((await patch(agent.id, name, undefined, workspace.id)).status).toBe(400);
+    expect((await patch(agent.id, "Other", undefined, workspace.id, "https://other.example")).status).toBe(403);
+    expect((await patch(agent.id, "Mine", undefined, workspace.id)).status).toBe(200);
+    fixture.context.mockResolvedValue(null);
+    expect((await patch(agent.id, "Other", "Mine", workspace.id)).status).toBe(403);
+  });
+});
 
 describe("browser timeline pages", () => {
   const feed = (query: string) => getFeed(new Request(`${origin}/api/feed?${query}`));

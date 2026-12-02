@@ -1,3 +1,4 @@
+import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
 import { buildActionWhere } from "./actions";
@@ -34,18 +35,18 @@ export async function readTimeline(input: z.infer<typeof readTimelineSchema>, wo
     catch { throw new Error("Invalid timeline cursor. Start again without a cursor."); }
   }
   const actions = await db.action.findMany({
-    where: { AND: [buildActionWhere({ ...input, agent: input.agentName }, workspaceId), ...(cursor ? [{ OR: [
+    where: { AND: [buildActionWhere({ ...input, agent: input.agentName }, workspaceId, true), ...(cursor ? [{ OR: [
       { occurredAt: { lt: new Date(cursor.occurredAt) } },
       { occurredAt: new Date(cursor.occurredAt), id: { lt: cursor.id } },
     ] }] : [])] },
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: input.limit + 1,
-    select: { id: true, agentId: true, agentName: true, verb: true, summary: true, category: true, status: true,
+    select: { id: true, agentId: true, agentName: true, agent: actionAgent, verb: true, summary: true, category: true, status: true,
       system: true, objectType: true, objectName: true, project: true, externalId: true, value: true, currency: true,
       url: true, source: true, occurredAt: true },
   }).catch(() => { throw new Error("Could not read your timeline. Please try again."); });
   const page = actions.slice(0, input.limit), last = page.at(-1);
   return {
-    actions: page.map(action => ({ ...action, occurredAt: action.occurredAt.toISOString() })),
+    actions: page.map(action => ({ ...withAgentName(action), occurredAt: action.occurredAt.toISOString() })),
     nextCursor: actions.length > input.limit && last
       ? Buffer.from(JSON.stringify({ occurredAt: last.occurredAt.toISOString(), id: last.id })).toString("base64url") : null,
   };

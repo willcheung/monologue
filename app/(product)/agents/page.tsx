@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { Header } from "@/components/header";
-import { listAgentSummaries } from "@/lib/agents";
+import { canRenameAgent, listAgentSummaries } from "@/lib/agents";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
@@ -36,7 +36,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <div className="crew-totals"><span><strong>{agents.length}</strong> {agents.length === 1 ? "agent" : "agents"}</span><span><strong>{actionCount}</strong> {actionCount === 1 ? "action" : "actions"}</span><span><strong>{systems}</strong> {systems === 1 ? "system" : "systems"}</span></div>
       </section>
       {agents.length > 0
-        ? <section aria-label="Workspace agents"><div className="agent-grid">{agents.map(agent => <AgentCard key={agent.id} agent={agent} />)}</div></section>
+        ? <section aria-label="Workspace agents"><div className="agent-grid">{agents.map(agent => <AgentCard key={agent.id} agent={agent} editable={canRenameAgent(context.workspace, agent.connectedByUserId, context.user?.id ?? null)} />)}</div></section>
         : <section className="crew-empty"><h2>Your crew is waiting.</h2><p>No agents in this workspace yet. Connect one to start its track record.</p>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}</section>}
     </main>
   </>;

@@ -1,3 +1,4 @@
+import { actionAgent, withAgentName } from "./agent-names";
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import type { ActionInput } from "./action-schema";
@@ -17,13 +18,17 @@ export type ActionFilters = {
   search?: string;
 };
 
-export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WORKSPACE_ID): Prisma.ActionWhereInput {
+export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WORKSPACE_ID, includeReportedName = false): Prisma.ActionWhereInput {
   const search = filters.search?.trim();
   const { from, to } = actionDateBounds(filters.from, filters.to);
 
   return {
     workspaceId,
-    ...(filters.agent && { agentName: filters.agent }),
+    ...(filters.agent && { AND: { OR: [
+      { agent: { displayName: filters.agent } },
+      { agent: { displayName: null, name: filters.agent } },
+      includeReportedName ? { agentName: filters.agent } : { agentId: null, agentName: filters.agent },
+    ] } }),
     ...(filters.agentId && { agentId: filters.agentId }),
     ...(filters.category && CATEGORIES.includes(filters.category as (typeof CATEGORIES)[number]) && { category: filters.category }),
     ...(filters.status && STATUSES.includes(filters.status as (typeof STATUSES)[number]) && { status: filters.status }),
@@ -31,15 +36,17 @@ export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WOR
     ...(filters.project && { project: filters.project }),
     ...((from || to) && { occurredAt: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
     ...(search && {
-      OR: ["summary", "objectName", "system", "project", "agentName"].map((field) => ({
-        [field]: { contains: search },
-      })),
+      OR: [
+        ...["summary", "objectName", "system", "project", "agentName"].map(field => ({ [field]: { contains: search } })),
+        { agent: { displayName: { contains: search } } },
+      ],
     }),
   };
 }
 
 export async function listActions(filters: ActionFilters = {}, workspaceId = LOCAL_WORKSPACE_ID) {
-  return db.action.findMany({ where: buildActionWhere(filters, workspaceId), include: { reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }] });
+  const actions = await db.action.findMany({ where: buildActionWhere(filters, workspaceId, true), include: { agent: actionAgent, reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }] });
+  return actions.map(withAgentName);
 }
 
 function actionIdentity(input: ActionInput, workspaceId: string): Prisma.ActionWhereInput {
