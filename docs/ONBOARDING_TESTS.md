@@ -202,7 +202,7 @@ public CI artifacts. Keep account-specific QA evidence under ignored `private/`.
 | --- | --- | --- |
 | Claude Code | Prompt contract and installed CLI configuration lane | Fresh-session reporting and interactive copied-prompt/native OAuth lanes implemented; real Google sign-in is separate. |
 | Codex | Prompt contract and installed CLI configuration lane | Fresh-session reporting and interactive copied-prompt/native OAuth lanes implemented with trace and database assertions. |
-| Cursor | Prompt/config guidance contract | Dedicated editor profile plus UI checks; only add a CLI adapter after confirming equivalent MCP/skill support. |
+| Grok Build (formerly Cursor) | Prompt/config guidance contract | Dedicated editor profile plus UI checks; only add a CLI adapter after confirming equivalent MCP/skill support. |
 | Hermes | Prompt/profile guidance contract | Add a native adapter for a supported installed version; test the actual profile/gateway that executes tasks. |
 | OpenClaw | Prompt/runtime guidance contract | Add an adapter for the selected agent/runtime; verify skill allowlists and avoid sharing operator credentials. |
 | Muse | Prompt and supported-fallback guidance contract | Guided UI check until a suitable supported automation interface is established. |

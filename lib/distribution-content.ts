@@ -4,10 +4,10 @@ export const PUBLIC_SITE_URL = "https://www.monologue.events";
 
 export const INTEGRATIONS = [
   {
-    slug: "cursor", name: "Cursor", method: "MCP and reporting skill",
-    description: "Keep the code your Cursor agent pushes and deploys in one private feed.",
+    slug: "cursor", name: "Grok Build (formerly Cursor)", method: "MCP and reporting skill",
+    description: "Keep the code your Grok Build agent pushes and deploys in one private feed.",
     example: "Pushed the checkout fix to GitHub.",
-    note: "Use Cursor's supported MCP connection and install the portable reporting skill. Confirm both are available in your agent session.",
+    note: "Use Grok Build's supported MCP connection and install the portable reporting skill. Confirm both are available in your agent session.",
     commands: ["npx skills add willcheung/monologue --skill monologue --agent cursor"],
   },
   {

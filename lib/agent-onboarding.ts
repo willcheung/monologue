@@ -51,7 +51,7 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
         break;
       case "cursor":
         commands = [JSON.stringify({ mcpServers: { monologue: { url: endpoint } } }, null, 2)];
-        native = "Use Cursor's supported MCP setup. Reuse a matching server first. If you can safely update the user's MCP configuration, merge this entry into ~/.cursor/mcp.json without overwriting unrelated entries or printing stored secrets. Otherwise give one short instruction to add this URL in Cursor's Customize / MCP settings. Authenticate using Cursor's native OAuth flow.";
+        native = "Use Grok Build's supported MCP setup. Reuse a matching server first. If you can safely update the user's MCP configuration, merge this entry into ~/.cursor/mcp.json without overwriting unrelated entries or printing stored secrets. Otherwise give one short instruction to add this URL in Grok Build's Customize / MCP settings. Authenticate using Grok Build's native OAuth flow.";
         break;
       case "hermes":
         commands = [`hermes mcp add monologue --url ${quote(endpoint)} --auth oauth`, "hermes mcp login monologue"];
@@ -71,7 +71,7 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
     options.basePrompt ?? buildSetupPrompt({ origin, mcpEnabled: Boolean(endpoint) }),
     grokBot
       ? [
-        `Read ${origin}/agent-setup/SKILL.md and save its reporting rules as a shared private skill named Monologue. Reuse the existing skill for this instance. Verify it is available in a fresh chat. Keep credentials out of the skill.`,
+        `Read ${origin}/agent-setup/SKILL.md and save the complete instructions as a shared private skill named Monologue. Update an existing skill for this instance in place. Verify it is available in a fresh chat. Keep credentials out of the skill.`,
         "Onboard each existing Bot that carries out my work, including Bots I delegate to. Ask each one to reuse the Monologue skill and the existing approved connector account for this workspace, and save this standing rule in its own instructions. After an authorized external action or meaningful attempt, report the actual outcome once using Monologue. Include your own current name as metadata.grokBotName on each report_action call.",
         "Save this handoff rule in your own instructions and pass it to Bots that create or delegate to other Bots. When you create a Bot, or before your first handoff to an existing Bot, set up Monologue as part of your handoff. Ask that Bot to save the reporting rule and confirm that it can find the shared skill and report_action using the existing approved connector account in its own chat. If Grok requires me to enable the skill, tell me which Bot needs it under Connect apps → Private skills. Use my existing Bots to verify setup.",
         "The Bot that performs the action reports it once and returns the event ID to the Bot that delegated it to avoid duplicate reports.",
