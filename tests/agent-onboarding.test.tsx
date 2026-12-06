@@ -35,6 +35,28 @@ describe("client-specific onboarding", () => {
     }
     expect(claude.prompt).toContain("Do not retry it in a non-interactive tool");
   });
+  it("uses Grok Bot’s native connector and persists the reporting skill for a fresh chat", () => {
+    const setup = agentSetup("grok-bot", { instanceUrl, mcpUrl });
+    expect(setup.commands).toEqual([]);
+    expect(setup.prompt).toContain("Connect apps → Add a custom connector → Remote HTTPS");
+    expect(setup.prompt).toContain(`${instanceUrl}/agent-setup/SKILL.md`);
+    expect(setup.prompt).toContain("Private skills");
+    expect(setup.prompt).toContain("Add another account");
+    expect(setup.prompt).toContain("including Bots I delegate to");
+    expect(setup.prompt).toContain("save this standing rule in its own instructions");
+    expect(setup.prompt).toContain("The Bot that performs the action reports it once");
+    expect(setup.prompt).toContain("fresh chat");
+    expect(setup.prompt).not.toContain("npx skills");
+    const html = renderToStaticMarkup(<AgentSetupChooser instanceUrl={instanceUrl} mcpUrl={mcpUrl} initialAgent="grok-bot" />);
+    expect(html).toContain('aria-label="Connect Grok Bot"');
+    expect(html).toContain("/agents/grok-bot.png");
+  });
+  it("explains the Grok Bot HTTPS requirement without exposing a local MCP endpoint", () => {
+    const local = "http://localhost:3000";
+    const setup = agentSetup("grok-bot", { instanceUrl: local, mcpUrl: `${local}/mcp` });
+    expect(setup.prompt).toContain("Grok Bot needs an HTTPS Monologue instance with MCP enabled");
+    expect(setup.prompt).not.toContain(`${local}/mcp`);
+  });
   it("does not offer hosted MCP or connector actions for an API-only instance", () => {
     for (const id of AGENT_IDS) {
       const setup = agentSetup(id, { instanceUrl });
