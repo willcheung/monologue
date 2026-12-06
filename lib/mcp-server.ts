@@ -2,14 +2,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { actionInputSchema, attributeSelfReportedAction } from "./action-schema";
-import { createAction } from "./actions";
+import { actionInputSchema } from "./action-schema";
+import { reportMcpAction } from "./grok-bot-reporting";
 import { authenticateMcpRequest, MCP_SCOPE, MCP_DEFAULT_SCOPES, MCP_SCOPES, mcpIssuer } from "./mcp-oauth";
 import { ACTION_READ_SCOPE, hasApiScope } from "./api-keys";
 import { readTimeline, readTimelineSchema, readTimelineOutputSchema } from "./mcp-timeline";
 import { mcpGate, mcpRequestOriginAllowed, privateHeaders } from "./mcp-http";
 
-export const reportActionSchema = actionInputSchema.omit({ agentName: true, agentId: true, source: true });
+export const reportActionSchema = actionInputSchema.omit({ agentName: true, agentId: true, source: true }).extend({
+  grokBotName: z.string().trim().min(1).max(100).optional().describe("When reporting from Grok Bot, include your current Bot name. Omit it if you are unsure."),
+});
 export const reportActionOutputSchema = z.object({ success: z.literal(true), id: z.string(), duplicate: z.boolean() });
 const securitySchemes = [{ type: "oauth2", scopes: [MCP_SCOPE] }];
 const readSecuritySchemes = [{ type: "oauth2", scopes: [ACTION_READ_SCOPE] }];
@@ -34,10 +36,11 @@ export function createMonologueMcpServer(connection: Connection) {
     outputSchema: reportActionOutputSchema,
     annotations: reportActionAnnotations,
     _meta: { securitySchemes },
-  }, async (input) => {
-    const denied = requireScope(connection, MCP_SCOPE); if (denied) return denied;
-    const attributed = attributeSelfReportedAction(actionInputSchema.parse({ ...input, agentName: connection.agent.name }), connection.agent);
-    const { action, duplicate } = await createAction(attributed, connection.workspaceId, connection.keyId);
+  }, async ({ grokBotName, ...input }, extra) => {
+    const denied = requireScope(connection, MCP_SCOPE);
+    if (denied) return denied;
+    const actionInput = actionInputSchema.parse({ ...input, agentName: connection.agent.name });
+    const { action, duplicate } = await reportMcpAction(actionInput, connection, extra._meta, grokBotName);
     const result = { success: true as const, id: action.id, duplicate };
     return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
   });

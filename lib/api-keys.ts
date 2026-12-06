@@ -44,7 +44,7 @@ export async function createWorkspaceAgentApiKey(workspaceId: string, name: stri
     await requireWorkspaceAccess(transaction, workspaceId, createdByUserId);
     const normalizedName = name.trim() || "My agent";
     const existing = await transaction.agent.findFirst({
-      where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId },
+      where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId, grokBotIdentity: null },
       orderBy: { createdAt: "asc" },
     });
     const agent = existing ?? await transaction.agent.create({

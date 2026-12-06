@@ -1,0 +1,50 @@
+import { createHash } from "node:crypto";
+import { attributeSelfReportedAction, type ActionInput } from "./action-schema";
+import { createAction } from "./actions";
+import { type authenticateMcpRequest, withMcpWriteTransaction } from "./mcp-oauth";
+
+type Connection = NonNullable<Awaited<ReturnType<typeof authenticateMcpRequest>>>;
+
+export async function reportMcpAction(
+  input: ActionInput,
+  connection: Connection,
+  metadata: Record<string, unknown> | undefined,
+  grokBotName: string | undefined,
+) {
+  const { workspaceId, keyId, agent, connectedByUserId, usesCursorConnector } = connection;
+  const conversationId = metadata?.["gen_ai.conversation.id"];
+  const toolCallId = metadata?.["gen_ai.tool.call.id"];
+  if (!usesCursorConnector || !connectedByUserId ||
+    typeof conversationId !== "string" || !/^[a-zA-Z0-9_-]{64}$/.test(conversationId) ||
+    typeof toolCallId !== "string" || !toolCallId || toolCallId.length > 256) {
+    return createAction(attributeSelfReportedAction(input, agent), workspaceId, keyId);
+  }
+
+  // Connector metadata distinguishes reporters inside a grant. The grant alone
+  // determines scope, membership and workspace. Keep the provider ID private.
+  const identity = createHash("sha256").update(JSON.stringify([workspaceId, connectedByUserId, conversationId])).digest("hex");
+  const fallbackName = `Grok Bot ${identity.slice(0, 6)}`;
+  return withMcpWriteTransaction(async tx => {
+    if (input.externalId) {
+      // Reports filed before per-Bot profiles keep their original attribution.
+      const previous = await tx.action.findFirst({
+        where: { workspaceId, agentId: agent.id, reportedByKeyId: keyId, system: input.system, externalId: input.externalId },
+      });
+      if (previous) return { action: previous, duplicate: true };
+    }
+
+    const profile = await tx.agent.upsert({
+      where: { grokBotIdentity: identity },
+      create: { grokBotIdentity: identity, workspaceId, connectedByUserId, platform: "Grok Bot", name: grokBotName ?? fallbackName },
+      update: { grokBotIdentity: identity },
+      select: { id: true, name: true },
+    });
+    const reportingAgent = { id: profile.id, name: grokBotName ?? profile.name };
+    const report = await createAction(attributeSelfReportedAction(input, reportingAgent), workspaceId, keyId, tx);
+    // A retry may carry an older name. Refresh the source name only on a new report.
+    if (!report.duplicate && reportingAgent.name !== profile.name) {
+      await tx.agent.update({ where: { id: profile.id }, data: { name: reportingAgent.name } });
+    }
+    return report;
+  });
+}

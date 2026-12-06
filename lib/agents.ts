@@ -50,7 +50,7 @@ export async function ensureReportingAgent({
 
   const normalizedName = agentName.trim() || "My agent";
   const existing = await db.agent.findFirst({
-    where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null },
+    where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null, grokBotIdentity: null },
     orderBy: { createdAt: "asc" },
   });
   const agent = existing ?? await db.agent.create({ data: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId } });
@@ -90,7 +90,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
       { connectedByUserId: null, workspace: { kind: "personal", personalOwnerId: userId } },
     ] }),
   };
-  const [agents, systems] = await Promise.all([
+  const [agents, systems, connectedBots] = await Promise.all([
     db.agent.findMany({
       where,
       select: {
@@ -114,8 +114,13 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
       by: ["agentId", "system"],
       _count: { _all:true },
     }),
+    db.action.groupBy({
+      by: ["agentId"],
+      where: { workspaceId: { in: workspaceIds }, agent: { ...where, grokBotIdentity: { not: null } }, reportedByKey: { revokedAt: null } },
+    }),
   ]);
 
+  const connectedBotIds = new Set(connectedBots.map(({ agentId }) => agentId));
   const systemsByAgent = new Map<string, Array<{ name:string; count:number }>>();
   for (const item of systems) {
     if (!item.agentId) continue;
@@ -139,7 +144,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
     mostLikely: systemsByAgent.get(agent.id)?.[0]?.name
       ? `Most likely to be changing things in ${systemsByAgent.get(agent.id)![0].name}.`
       : "Waiting for its first recorded action.",
-    connectedToMonologue: agent.apiKeys.length > 0,
+    connectedToMonologue: agent.apiKeys.length > 0 || connectedBotIds.has(agent.id),
   })).sort((left, right) => {
     const leftTime = left.lastActive?.getTime() ?? 0;
     const rightTime = right.lastActive?.getTime() ?? 0;
@@ -156,6 +161,7 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
       displayName: true,
       description: true,
       platform: true,
+      grokBotIdentity: true,
       connectedByUser: { select: { name: true } },
       createdAt: true,
       apiKeys: { where: { revokedAt: null }, select: { id: true }, take: 1 },
@@ -165,7 +171,7 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const where = { workspaceId, agentId };
-  const [totalActions, actionsLastSevenDays, firstAction, lastAction, systemGroups, categoryGroups, verbGroups, recentActions] = await Promise.all([
+  const [totalActions, actionsLastSevenDays, firstAction, lastAction, systemGroups, categoryGroups, verbGroups, recentActions, botConnection] = await Promise.all([
     db.action.count({ where }),
     db.action.count({ where: { ...where, occurredAt: { gte: sevenDaysAgo } } }),
     db.action.findFirst({ where, select: { occurredAt: true }, orderBy: { occurredAt: "asc" } }),
@@ -174,6 +180,7 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
     db.action.groupBy({ by: ["category"], where, _count: { _all: true } }),
     db.action.groupBy({ by: ["verb"], where, _count: { _all: true } }),
     db.action.findMany({ where, include: { reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }], take: 12 }),
+    agent.grokBotIdentity ? db.action.findFirst({ where: { ...where, reportedByKey: { revokedAt: null } }, select: { id: true } }) : null,
   ]);
 
   const byCount = <T extends { count: number }>(left: T, right: T) => right.count - left.count;
@@ -184,7 +191,7 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
     platform: agent.platform,
     connectedByName: agent.connectedByUser?.name ?? null,
     description: agent.description,
-    connectedToMonologue: agent.apiKeys.length > 0,
+    connectedToMonologue: agent.apiKeys.length > 0 || Boolean(botConnection),
     totalActions,
     actionsLastSevenDays,
     firstSeen: firstAction?.occurredAt ?? agent.createdAt,

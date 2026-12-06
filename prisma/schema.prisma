@@ -150,6 +150,7 @@ model Agent {
   description       String?
   platform          String?
   skillVersion      String?
+  grokBotIdentity   String?   @unique
   connectedByUserId String?
   connectedByUser   User?     @relation("AgentConnector", fields: [connectedByUserId], references: [id], onDelete: SetNull)
   apiKeys           ApiKey[]
