@@ -34,12 +34,18 @@ describe("client-specific onboarding", () => {
       expect(setup.prompt).toContain("across projects");
     }
     expect(claude.prompt).toContain("Do not retry it in a non-interactive tool");
+    const grokBuild = agentSetup("cursor", { instanceUrl, mcpUrl });
+    expect(grokBuild.prompt).toContain("Set up Monologue for Grok Build (formerly Cursor).");
+    expect(grokBuild.prompt).toContain("~/.cursor/mcp.json");
+    expect(grokBuild.prompt).toContain("--agent cursor");
+    expect(JSON.parse(grokBuild.commands[0])).toEqual({ mcpServers: { monologue: { url: mcpUrl } } });
   });
-  it("uses Grok Bot’s native connector and persists the reporting skill for a fresh chat", () => {
+  it("uses Grok Bot’s native connector and persists the complete Monologue skill for a fresh chat", () => {
     const setup = agentSetup("grok-bot", { instanceUrl, mcpUrl });
     expect(setup.commands).toEqual([]);
     expect(setup.prompt).toContain("Connect apps → Add a custom connector → Remote HTTPS");
     expect(setup.prompt).toContain(`${instanceUrl}/agent-setup/SKILL.md`);
+    expect(setup.prompt).toContain("save the complete instructions as one skill named Monologue for this Bot");
     expect(setup.prompt).toContain("Private skills");
     expect(setup.prompt).toContain("Add another account");
     expect(setup.prompt).toContain("including Bots I delegate to");
@@ -75,6 +81,9 @@ describe("client-specific onboarding", () => {
   it("defaults to Claude Code without generic copy or false connected claims", () => {
     const html = renderToStaticMarkup(<AgentSetupChooser instanceUrl={instanceUrl} mcpUrl={mcpUrl} />);
     expect(html).toContain("Choose your agent");
+    for (const name of ["Claude Code", "Codex", "Grok Build (formerly Cursor)", "Grok Bot"]) {
+      expect(html).toContain(`<span>${name}</span>`);
+    }
     expect(html.match(/aria-pressed=/g)).toHaveLength(AGENT_IDS.length);
     expect(html).not.toContain('value="claude"');
     expect(html).not.toContain('value="chatgpt"');
