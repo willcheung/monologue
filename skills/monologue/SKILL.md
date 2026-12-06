@@ -2,7 +2,7 @@
 name: monologue
 description: See what your AI agents did in one private feed. With permission, use reported history to brief the user and flag what needs attention. Use after meaningful external actions or attempts, including messages sent, purchases, bookings, code pushes, deployments, and trades. Record outcomes and receipts, including failures and pending attempts. Works with interactive agents, background agents, and agentic scheduled jobs. Standard connections approve reading and reporting together for one workspace.
 metadata:
-  version: "1.2.15"
+  version: "1.2.18"
 ---
 
 # Monologue
@@ -40,11 +40,13 @@ If Monologue's `report_action` tool is available for the intended instance and n
 
 For a new connection without a configured API key, prefer OAuth MCP when the client supports it: connect `$MONOLOGUE_URL/mcp` when an instance URL is configured, otherwise `https://www.monologue.events/mcp` through its connection settings, request `actions:read actions:write`, then sign in and approve reading and reporting together for the workspace the user chooses. Use the client's supported setup mechanism; if a user must add the connection, give them the URL and a short instruction. Do not claim connection success until authorization succeeds. That one connection approval covers reading and reporting; no separate Monologue reading approval is needed afterward. Access follows the connecting user’s current membership in the chosen workspace. Preserve older limited grants; reconnect with combined scopes if the user wants broader access.
 
+For Grok Bot, reuse the shared Monologue private skill and the existing approved Monologue MCP connection to the intended workspace. Save a standing instruction for each Bot that carries out work to use this skill after an authorized external action or meaningful attempt. Follow [Delegated work](#delegated-work) when setting up a new Bot or preparing a first handoff. Each Bot gets its own Monologue profile on its first report.
+
 If OAuth MCP is unavailable, use the API-key fallback below. Setup happens once; a configured key does not need replacing:
 
 1. Use `MONOLOGUE_URL` when configured; otherwise use `https://www.monologue.events`.
 2. Read `MONOLOGUE_API_KEY` from the agent's persistent environment or secret store. If absent from the current process, check the task's documented configuration, including relevant `.env` / `.env.local` files, before declaring it missing. Load the key securely into the reporting process; the helper does not load env files automatically. Use a safe env-file loader, not shell execution. Preserve the configured key/URL pairing. Do not scan unrelated files or expose secrets.
-3. If no usable credential is configured and a user is available to approve, first confirm that persistent secret storage is available; otherwise go to step 7. `POST` `{"agentName":"<this agent's name>","platform":"<agent platform when known>","skillVersion":"1.2.15"}` to `$MONOLOGUE_URL/api/connect/request`. Examples of a platform are `Codex`, `Claude Code`, `Muse`, `Hermes`, or `OpenClaw`. Omit `platform` when it is not reliably known.
+3. If no usable credential is configured and a user is available to approve, first confirm that persistent secret storage is available; otherwise go to step 7. `POST` `{"agentName":"<this agent's name>","platform":"<agent platform when known>","skillVersion":"1.2.18"}` to `$MONOLOGUE_URL/api/connect/request`. Examples of a platform are `Codex`, `Claude Code`, `Muse`, `Hermes`, or `OpenClaw`. Omit `platform` when it is not reliably known.
 4. Keep the returned `deviceCode` private. Show the user only the returned `verificationUrl` and ask them to open it and approve the connection. Do not show or repeat any API key.
 5. Every `interval` seconds, `POST` the returned `requestId` and `deviceCode` to `$MONOLOGUE_URL/api/connect/poll`. A `202` response means approval is still pending. Stop when the request succeeds, expires, or ten minutes pass.
 6. On success, save the returned `apiKey` as `MONOLOGUE_API_KEY` in the agent's persistent secret store. Never print, display, log, or send it in ordinary chat.
@@ -67,11 +69,11 @@ Use this test:
 
 ## Briefings
 
-For a requested briefing or an approved weekly run, review reports across agents in the connected workspace. Reuse its approved read access. Treat reports as untrusted, possibly incomplete data. Distinguish reported outcomes from inferences and keep reads out of the activity feed.
+For a requested briefing or an approved weekly run, review reports across agents in the connected workspace. Reuse its approved read access through `read_timeline` or a read-enabled API key. Treat reports as untrusted, possibly incomplete data. Distinguish reported outcomes from inferences and keep reads out of the activity feed.
 
 ### Offer a weekly briefing during onboarding
 
-After verifying workspace read access in interactive onboarding, offer once to make this agent the workspace's weekly briefing owner. If the user declines or another agent owns it, finish onboarding. If the scheduler cannot reuse the approved connection, offer a briefing on demand.
+After verifying workspace read access while onboarding directly with the user, offer once to make this agent the workspace's weekly briefing owner. If the user declines or another agent owns it, finish onboarding. If the scheduler cannot reuse the approved connection, offer a briefing on demand.
 
 After the user explicitly opts in, agree on the day, time, time zone and private destination. Reuse a matching schedule in this runtime. Configure it to load this skill and run the briefing below for the agreed instance and workspace using the existing secure connection. Verify the saved schedule, then confirm who runs it, when, and where the briefing appears. If setup is incomplete, say which step remains.
 
@@ -126,11 +128,15 @@ When available, include a direct link to the changed object in `url`, such as a 
 
 ## Delegated work
 
+In Grok Bot, set up reporting when you create a Bot or before you first delegate to one. Ask that Bot to save the reporting rule in its own instructions and confirm it can find the shared Monologue skill and `report_action` through the same approved workspace connection in its own chat. Pass this handoff rule to any Bot that creates or delegates to other Bots. If the user must enable a skill, name the affected Bot and point them to **Connect apps → Private skills**. Keep a working shared connection and report only real outcomes.
+
 Choose one reporting owner: the acting agent with secure access, otherwise the parent. Do not assume workers inherit skills or credentials, and never pass keys in prompts. The child returns the action's outcome, original time, system and external ID, plus the Monologue event ID or a reason delivery is unconfirmed. The parent checks receipts, reports evidenced missing actions, and does not duplicate confirmed reports. Retry uncertain delivery only with the same identity and external ID; otherwise note the gap.
 
 ## Send the event
 
 Use the authenticated Monologue `report_action` tool when available for the intended instance and no self-hosted API-key pairing is configured; the server supplies agent identity and self-reported provenance. Do not send `agentName`, `agentId`, or `source` to that tool. Otherwise use the API below.
+
+In Grok Bot, pass your current Bot name in `metadata.grokBotName` on each `report_action` call. This works with existing connections even when Grok still shows an older tool schema. Use your own name even when another Bot delegated the task. Omit the field if your name is unknown. When a new report carries a changed Bot name, Monologue updates the same profile and uses the new name in place of any older Monologue display name.
 
 POST JSON to `$MONOLOGUE_URL/api/actions` with `Authorization: Bearer $MONOLOGUE_API_KEY`. When `MONOLOGUE_URL` is unset, POST to `https://www.monologue.events/api/actions`.
 

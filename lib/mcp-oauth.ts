@@ -36,10 +36,9 @@ function isSqliteBusy(error: unknown) {
     error.meta.message.includes("unknown variant `SocketTimeout`");
 }
 
-// A failed SQLite write transaction is rolled back before this retries it.
-// Retry only the explicit lock error, never token exchange or refresh: those
-// operations have replay-sensitive semantics and use their own transactions.
-async function authorizationTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+// Retry only writes the database has rolled back after an explicit lock error.
+// Token exchange and refresh use their own transactions to preserve replay behavior.
+export async function withMcpWriteTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try { return await db.$transaction(work); }
     catch (error) {
@@ -122,7 +121,7 @@ export async function validateAuthorization(input: unknown) {
     // Fetch afresh at authorization; stored records bind subsequent codes/tokens.
     // Do not let unavailable remote metadata prevent refresh or revocation.
     const data = { name: metadata.client_name, redirectUris: metadata.redirect_uris, authMethod: "none", secretHash: null };
-    const client = await authorizationTransaction(async tx => {
+    const client = await withMcpWriteTransaction(async tx => {
       const existing = await tx.mcpOAuthClient.findUnique({ where: { id: params.client_id } });
       if (!existing) {
         const recent = await tx.mcpOAuthClient.count({ where: { createdAt: { gt: new Date(Date.now() - HOUR) } } });
@@ -150,12 +149,12 @@ export function authorizationRedirect(params: AuthorizationInput, result: { code
 export async function createOAuthConnectionApproval(input: unknown, workspaceId: string, userId: string) {
   const { params, client } = await validateAuthorization(input);
   const code = secret();
-  const connectionId = await authorizationTransaction(async (tx) => {
+  const connectionId = await withMcpWriteTransaction(async (tx) => {
     if (!await workspaceAccess(tx, workspaceId, userId)) throw new OAuthError("access_denied", "Sign in to a workspace you belong to", 403);
     const recent = await tx.apiKey.count({ where: { workspaceId, prefix: "OAuth connection", createdAt: { gt: new Date(Date.now() - HOUR) } } });
     if (recent >= 20) throw new OAuthError("temporarily_unavailable", "Please try connecting later", 429);
     // Names are not verified brands. A member owns their agent identity.
-    const agent = await tx.agent.findFirst({ where: { workspaceId, name: client.name, connectedByUserId: userId }, orderBy: { createdAt: "asc" } }) ??
+    const agent = await tx.agent.findFirst({ where: { workspaceId, name: client.name, connectedByUserId: userId, grokBotIdentity: null }, orderBy: { createdAt: "asc" } }) ??
       await tx.agent.create({ data: { workspaceId, name: client.name, connectedByUserId: userId } });
     const prepared = prepareWorkspaceApiKey(workspaceId, client.name, { agentId: agent.id, createdByUserId: userId, scopes: params.scope });
     // No REST key leaves the service. This existing row provides shared revocation/attribution.
@@ -282,11 +281,19 @@ export async function authenticateMcpRequest(request: Request) {
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token || !token.startsWith("mlg_mcp_") || token.length > 200) return null;
-  const record = await db.mcpOAuthToken.findUnique({ where: { accessHash: hashOAuthSecret(token) }, include: { key: { include: { agent: true } } } });
+  const record = await db.mcpOAuthToken.findUnique({
+    where: { accessHash: hashOAuthSecret(token) },
+    include: { key: { include: { agent: true } }, client: { select: { name: true, redirectUris: true } } },
+  });
   if (!record || record.resource !== mcpResource() || record.expiresAt <= new Date() || record.key.revokedAt ||
     record.rotatedAt || !scopeSchema.safeParse(record.key.scopes).success || !record.key.agent || record.key.agent.workspaceId !== record.key.workspaceId || !await credentialMembershipValid(db, record.key)) return null;
   await db.apiKey.update({ where: { id: record.keyId }, data: { lastUsedAt: new Date() } });
-  return { workspaceId: record.key.workspaceId, keyId: record.keyId, agent: record.key.agent, scopes: record.key.scopes };
+  const usesCursorConnector = record.client.name === "Cursor" && Array.isArray(record.client.redirectUris) &&
+    record.client.redirectUris.includes("https://www.cursor.com/agents/mcp/oauth/callback");
+  return {
+    workspaceId: record.key.workspaceId, keyId: record.keyId, agent: record.key.agent, scopes: record.key.scopes,
+    connectedByUserId: record.key.createdByUserId, usesCursorConnector,
+  };
 }
 
 export async function revokeOAuthToken(form: URLSearchParams, authorization: string | null) {

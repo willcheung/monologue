@@ -60,15 +60,20 @@ function actionIdentity(input: ActionInput, workspaceId: string): Prisma.ActionW
   };
 }
 
-export async function createAction(input: ActionInput, workspaceId = LOCAL_WORKSPACE_ID, reportedByKeyId: string | null = null) {
+export async function createAction(
+  input: ActionInput,
+  workspaceId = LOCAL_WORKSPACE_ID,
+  reportedByKeyId: string | null = null,
+  database: Pick<Prisma.TransactionClient, "action" | "apiKey"> = db,
+) {
   if (input.externalId) {
-    const existing = await db.action.findFirst({ where: actionIdentity(input, workspaceId) });
+    const existing = await database.action.findFirst({ where: actionIdentity(input, workspaceId) });
     if (existing) return { action: existing, duplicate: true };
   }
 
-  const reporter = reportedByKeyId ? await db.apiKey.findFirst({ where: { id: reportedByKeyId, workspaceId }, select: { createdByUserId: true } }) : null;
+  const reporter = reportedByKeyId ? await database.apiKey.findFirst({ where: { id: reportedByKeyId, workspaceId }, select: { createdByUserId: true } }) : null;
   try {
-    const action = await db.action.create({
+    const action = await database.action.create({
       data: {
         ...input,
         workspaceId,
@@ -81,7 +86,7 @@ export async function createAction(input: ActionInput, workspaceId = LOCAL_WORKS
     return { action, duplicate: false };
   } catch (error) {
     if (input.externalId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const action = await db.action.findFirstOrThrow({ where: actionIdentity(input, workspaceId) });
+      const action = await database.action.findFirstOrThrow({ where: actionIdentity(input, workspaceId) });
       return { action, duplicate: true };
     }
     throw error;
