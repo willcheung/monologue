@@ -3,14 +3,14 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { actionInputSchema } from "./action-schema";
-import { reportMcpAction } from "./grok-bot-reporting";
+import { grokBotNameSchema, reportMcpAction } from "./grok-bot-reporting";
 import { authenticateMcpRequest, MCP_SCOPE, MCP_DEFAULT_SCOPES, MCP_SCOPES, mcpIssuer } from "./mcp-oauth";
 import { ACTION_READ_SCOPE, hasApiScope } from "./api-keys";
 import { readTimeline, readTimelineSchema, readTimelineOutputSchema } from "./mcp-timeline";
 import { mcpGate, mcpRequestOriginAllowed, privateHeaders } from "./mcp-http";
 
 export const reportActionSchema = actionInputSchema.omit({ agentName: true, agentId: true, source: true }).extend({
-  grokBotName: z.string().trim().min(1).max(100).optional().describe("When reporting from Grok Bot, include your current Bot name. Omit it if you are unsure."),
+  grokBotName: grokBotNameSchema.optional().describe("When reporting from Grok Bot, include your current Bot name. Omit it if you are unsure."),
 });
 export const reportActionOutputSchema = z.object({ success: z.literal(true), id: z.string(), duplicate: z.boolean() });
 const securitySchemes = [{ type: "oauth2", scopes: [MCP_SCOPE] }];

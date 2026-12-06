@@ -211,9 +211,9 @@ describe("Grok Bot profile attribution", () => {
     await fixture.db.workspace.create({ data: { id: otherWorkspace, name: "Separate test workspace", ownerId: "u2" } });
   });
 
-  async function report(token: string, externalId: string, meta?: object, grokBotName?: string) {
+  async function report(token: string, externalId: string, meta?: object, grokBotName?: string, metadata?: Record<string, unknown>) {
     return (await (await rpc(token, "tools/call", {
-      name: "report_action", arguments: { ...testReport, externalId, ...(grokBotName && { grokBotName }) }, _meta: meta,
+      name: "report_action", arguments: { ...testReport, externalId, ...(grokBotName && { grokBotName }), metadata }, _meta: meta,
     })).json()).result;
   }
 
@@ -229,9 +229,9 @@ describe("Grok Bot profile attribution", () => {
     expect(read.result.isError).not.toBe(true);
     expect(await fixture.db.agent.count({ where: { workspaceId: sharedWorkspace, grokBotIdentity: { not: null } } })).toBe(before);
     const a = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(firstBot), "A Bot")).structuredContent);
-    const b = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(anotherBot), "B Bot")).structuredContent);
+    const b = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(anotherBot), undefined, { grokBotName: " B Bot " })).structuredContent);
     const retry = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(firstBot), "Changed name")).structuredContent);
-    const a2 = reportActionOutputSchema.parse((await report(token, "grok-another-receipt", trace(firstBot))).structuredContent);
+    const a2 = reportActionOutputSchema.parse((await report(token, "grok-another-receipt", trace(firstBot), undefined, { grokBotName: { name: "Invalid" } })).structuredContent);
     expect(retry).toEqual({ id: a.id, duplicate: true, success: true });
     const rows = await fixture.db.action.findMany({ where: { id: { in: [a.id, a2.id, b.id] } }, include: { agent: true } });
     const profiles = rows.map(row => row.agent);
@@ -246,12 +246,12 @@ describe("Grok Bot profile attribution", () => {
       expect.objectContaining({ name: "B Bot", actionCount: 1, connectedToMonologue: true }),
     ]));
     const key = rows.find(row => row.id === a.id)!;
-    const renamed = reportActionOutputSchema.parse((await report(token, "grok-after-rename", trace(firstBot), "Renamed Bot")).structuredContent);
+    const renamed = reportActionOutputSchema.parse((await report(token, "grok-after-rename", trace(firstBot), undefined, { grokBotName: "Renamed Bot" })).structuredContent);
     expect(await fixture.db.action.findUniqueOrThrow({ where: { id: renamed.id } })).toMatchObject({ agentId: key.agentId });
     await report(token, "grok-same-receipt", trace(firstBot), "A Bot");
     expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "Renamed Bot", totalActions: 3 });
     await fixture.db.agent.update({ where: { id: key.agentId! }, data: { displayName: "My display name" } });
-    await report(token, "grok-after-override", trace(firstBot), "Newest Bot name");
+    await report(token, "grok-after-override", trace(firstBot), "Newest Bot name", { grokBotName: "Older label" });
     expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", canonicalName: "Newest Bot name", totalActions: 4 });
     await fixture.db.apiKey.update({ where: { id: key.reportedByKeyId! }, data: { revokedAt: new Date() } });
     expect((await rpc(token, "tools/call", { name: "read_timeline", arguments: {} })).status).toBe(401);
@@ -269,7 +269,7 @@ describe("Grok Bot profile attribution", () => {
 
     const generic = await grant(sharedWorkspace, "u1", "none", "actions:write", "Cursor");
     const genericToken = (await exchangeOAuthToken(generic.form)).access_token;
-    const genericResult = reportActionOutputSchema.parse((await report(genericToken, "grok-generic-client", trace(firstBot), "Spoofed label")).structuredContent);
+    const genericResult = reportActionOutputSchema.parse((await report(genericToken, "grok-generic-client", trace(firstBot), undefined, { grokBotName: "Spoofed label" })).structuredContent);
     expect(await fixture.db.action.findUniqueOrThrow({ where: { id: genericResult.id } })).toMatchObject({ agentName: "Cursor" });
     const readOnly = await connectedCursor(sharedWorkspace, "u1", "actions:read");
     expect((await report(readOnly, "grok-denied", trace("c".repeat(64)))).isError).toBe(true);

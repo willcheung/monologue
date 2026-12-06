@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { attributeSelfReportedAction, type ActionInput } from "./action-schema";
 import { createAction } from "./actions";
 import { type authenticateMcpRequest, withMcpWriteTransaction } from "./mcp-oauth";
+
+export const grokBotNameSchema = z.string().trim().min(1).max(100);
 
 type Connection = NonNullable<Awaited<ReturnType<typeof authenticateMcpRequest>>>;
 
@@ -23,6 +26,7 @@ export async function reportMcpAction(
   // Connector metadata distinguishes reporters inside a grant. The grant alone
   // determines scope, membership and workspace. Keep the provider ID private.
   const identity = createHash("sha256").update(JSON.stringify([workspaceId, connectedByUserId, conversationId])).digest("hex");
+  const reportedName = grokBotName ?? grokBotNameSchema.safeParse(input.metadata?.grokBotName).data;
   const fallbackName = `Grok Bot ${identity.slice(0, 6)}`;
   return withMcpWriteTransaction(async tx => {
     if (input.externalId) {
@@ -35,11 +39,11 @@ export async function reportMcpAction(
 
     const profile = await tx.agent.upsert({
       where: { grokBotIdentity: identity },
-      create: { grokBotIdentity: identity, workspaceId, connectedByUserId, platform: "Grok Bot", name: grokBotName ?? fallbackName },
+      create: { grokBotIdentity: identity, workspaceId, connectedByUserId, platform: "Grok Bot", name: reportedName ?? fallbackName },
       update: { grokBotIdentity: identity },
       select: { id: true, name: true },
     });
-    const reportingAgent = { id: profile.id, name: grokBotName ?? profile.name };
+    const reportingAgent = { id: profile.id, name: reportedName ?? profile.name };
     const report = await createAction(attributeSelfReportedAction(input, reportingAgent), workspaceId, keyId, tx);
     // A retry may carry an older name. Refresh the source name only on a new report.
     if (!report.duplicate && reportingAgent.name !== profile.name) {
