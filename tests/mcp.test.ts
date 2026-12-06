@@ -10,6 +10,7 @@ import { migrateFixture } from "./helpers/migrate-fixture";
 
 const fixture = vi.hoisted(() => ({ metadata: vi.fn(), db: undefined as unknown as import("@prisma/client").PrismaClient }));
 vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/mcp-client-metadata", () => ({ loadClientMetadata: fixture.metadata }));
 import { approveOAuthConnection, getOAuthConnectionStatus, authenticateMcpRequest, exchangeOAuthToken, hashOAuthSecret, mcpResource, registerOAuthClient, revokeOAuthToken, validateAuthorization, validRedirectUri } from "@/lib/mcp-oauth";
 import { handleMcpRequest, mcpOptions, reportActionOutputSchema, reportActionSchema, reportActionAnnotations } from "@/lib/mcp-server";
@@ -26,6 +27,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprot
 import { removeWorkspaceMember } from "@/lib/workspace-service";
 import { newUserLandingPath } from "@/lib/redirects";
 import { authenticateApiRequest } from "@/lib/api-keys";
+import { getAgentProfile, listAgentSummaries } from "@/lib/agents";
 
 const verifier = "test-verifier-that-is-at-least-forty-three-characters-long";
 let directory: string;
@@ -178,8 +180,8 @@ describe("MCP reporting and cross-agent timeline", () => {
 });
 afterAll(async () => { await fixture.db?.$disconnect(); if (directory) rmSync(directory, { recursive: true }); vi.unstubAllEnvs(); });
 
-async function grant(workspace = "w1", user = "u1", method: "none" | "client_secret_post" | "client_secret_basic" = "none", scope = "actions:write", name = "Test MCP agent") {
-  const client = await registerOAuthClient({ client_name: name, redirect_uris: ["http://127.0.0.1:9000/callback"], token_endpoint_auth_method: method });
+async function grant(workspace = "w1", user = "u1", method: "none" | "client_secret_post" | "client_secret_basic" = "none", scope = "actions:write", name = "Test MCP agent", redirectUri = "http://127.0.0.1:9000/callback") {
+  const client = await registerOAuthClient({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: method });
   const params = { response_type: "code", client_id: client.client_id, redirect_uri: client.redirect_uris[0],
     code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource: mcpResource(), scope, state: "state-for-client" };
   const callback = new URL(await approveOAuthConnection(params, workspace, user));
@@ -191,6 +193,110 @@ const bearer = (token: string) => new Request(mcpResource(), { headers: { author
 async function rpc(token: string, method: string, params?: object) {
   return handleMcpRequest(new Request(mcpResource(), { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params && { params }) }) }));
 }
+
+describe("Grok Bot profile attribution", () => {
+  const callback = "https://www.cursor.com/agents/mcp/oauth/callback";
+  const sharedWorkspace = "grok-shared-fixture";
+  const otherWorkspace = "grok-personal-fixture";
+  const firstBot = "a".repeat(64);
+  const anotherBot = "b".repeat(64);
+  const testReport = { verb: "Created", summary: "Synthetic task", category: "task", status: "completed", system: "Grok profile fixture" };
+  const trace = (conversationId: string) => ({ "gen_ai.conversation.id": conversationId, "gen_ai.tool.call.id": "synthetic-tool-call" });
+
+  beforeAll(async () => {
+    await fixture.db.workspace.create({ data: {
+      id: sharedWorkspace, name: "Grok reporting test", kind: "shared", ownerId: "u1",
+      members: { create: { userId: "u2", role: "member" } },
+    } });
+    await fixture.db.workspace.create({ data: { id: otherWorkspace, name: "Separate test workspace", ownerId: "u2" } });
+  });
+
+  async function report(token: string, externalId: string, meta?: object, grokBotName?: string) {
+    return (await (await rpc(token, "tools/call", {
+      name: "report_action", arguments: { ...testReport, externalId, ...(grokBotName && { grokBotName }) }, _meta: meta,
+    })).json()).result;
+  }
+
+  async function connectedCursor(workspaceId = sharedWorkspace, userId = "u1", scope = "actions:read actions:write") {
+    const grantResult = await grant(workspaceId, userId, "none", scope, "Cursor", callback);
+    return (await exchangeOAuthToken(grantResult.form)).access_token;
+  }
+
+  it("uses one OAuth grant for separate Bots and keeps retries and labels tied to the same Bot", async () => {
+    const token = await connectedCursor();
+    const before = await fixture.db.agent.count({ where: { workspaceId: sharedWorkspace, grokBotIdentity: { not: null } } });
+    const read = await (await rpc(token, "tools/call", { name: "read_timeline", arguments: {}, _meta: trace(firstBot) })).json();
+    expect(read.result.isError).not.toBe(true);
+    expect(await fixture.db.agent.count({ where: { workspaceId: sharedWorkspace, grokBotIdentity: { not: null } } })).toBe(before);
+    const a = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(firstBot), "A Bot")).structuredContent);
+    const b = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(anotherBot), "B Bot")).structuredContent);
+    const retry = reportActionOutputSchema.parse((await report(token, "grok-same-receipt", trace(firstBot), "Changed name")).structuredContent);
+    const a2 = reportActionOutputSchema.parse((await report(token, "grok-another-receipt", trace(firstBot))).structuredContent);
+    expect(retry).toEqual({ id: a.id, duplicate: true, success: true });
+    const rows = await fixture.db.action.findMany({ where: { id: { in: [a.id, a2.id, b.id] } }, include: { agent: true } });
+    const profiles = rows.map(row => row.agent);
+    expect(profiles.find(profile => profile?.name === "A Bot")).toMatchObject({ platform: "Grok Bot", connectedByUserId: "u1" });
+    expect(new Set(profiles.map(profile => profile?.id)).size).toBe(2);
+    expect(new Set(rows.map(row => row.reportedByKeyId)).size).toBe(1);
+    expect(rows.find(row => row.id === a2.id)?.agentId).toBe(rows.find(row => row.id === a.id)?.agentId);
+    expect(profiles.map(profile => profile?.grokBotIdentity)).not.toContain(firstBot);
+    expect(profiles.map(profile => profile?.name)).not.toContain("Changed name");
+    expect(await listAgentSummaries(sharedWorkspace)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "A Bot", actionCount: 2, connectedToMonologue: true }),
+      expect.objectContaining({ name: "B Bot", actionCount: 1, connectedToMonologue: true }),
+    ]));
+    const key = rows.find(row => row.id === a.id)!;
+    const renamed = reportActionOutputSchema.parse((await report(token, "grok-after-rename", trace(firstBot), "Renamed Bot")).structuredContent);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: renamed.id } })).toMatchObject({ agentId: key.agentId });
+    await report(token, "grok-same-receipt", trace(firstBot), "A Bot");
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "Renamed Bot", totalActions: 3 });
+    await fixture.db.agent.update({ where: { id: key.agentId! }, data: { displayName: "My display name" } });
+    await report(token, "grok-after-override", trace(firstBot), "Newest Bot name");
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", canonicalName: "Newest Bot name", totalActions: 4 });
+    await fixture.db.apiKey.update({ where: { id: key.reportedByKeyId! }, data: { revokedAt: new Date() } });
+    expect((await rpc(token, "tools/call", { name: "read_timeline", arguments: {} })).status).toBe(401);
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", totalActions: 4, connectedToMonologue: false });
+  });
+
+  it("keeps malformed metadata and other OAuth clients on their approved status quo profile", async () => {
+    const token = await connectedCursor();
+    const before = await fixture.db.agent.count({ where: { grokBotIdentity: { not: null } } });
+    const old = reportActionOutputSchema.parse((await report(token, "grok-existing-receipt")).structuredContent);
+    const retry = reportActionOutputSchema.parse((await report(token, "grok-existing-receipt", trace(firstBot))).structuredContent);
+    expect(retry).toEqual({ ...old, duplicate: true });
+    const malformed = reportActionOutputSchema.parse((await report(token, "grok-malformed", trace("short"), "Spoofed label")).structuredContent);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: malformed.id } })).toMatchObject({ agentName: "Cursor" });
+
+    const generic = await grant(sharedWorkspace, "u1", "none", "actions:write", "Cursor");
+    const genericToken = (await exchangeOAuthToken(generic.form)).access_token;
+    const genericResult = reportActionOutputSchema.parse((await report(genericToken, "grok-generic-client", trace(firstBot), "Spoofed label")).structuredContent);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: genericResult.id } })).toMatchObject({ agentName: "Cursor" });
+    const readOnly = await connectedCursor(sharedWorkspace, "u1", "actions:read");
+    expect((await report(readOnly, "grok-denied", trace("c".repeat(64)))).isError).toBe(true);
+    expect(await fixture.db.agent.count({ where: { grokBotIdentity: { not: null } } })).toBe(before);
+  });
+
+  it("scopes the same Bot ID to the approved owner and workspace and reuses the profile across reconnection", async () => {
+    const sample = "d".repeat(64);
+    const original = await connectedCursor();
+    const reconnect = await connectedCursor();
+    const otherMember = await connectedCursor(sharedWorkspace, "u2");
+    const foreign = await connectedCursor(otherWorkspace, "u2");
+    const issued = await Promise.all([
+      report(original, "grok-reconnect-1", trace(sample)),
+      report(reconnect, "grok-reconnect-2", trace(sample)),
+      report(otherMember, "grok-other-member-profile", trace(sample), "Member Bot"),
+      report(foreign, "grok-foreign-profile", trace(sample), "Foreign Bot"),
+    ]);
+    const ids = issued.map(result => reportActionOutputSchema.parse(result.structuredContent).id);
+    const actions = await fixture.db.action.findMany({ where: { id: { in: ids } }, include: { agent: true } });
+    expect(actions).toHaveLength(4);
+    expect(new Set(actions.filter(action => action.reportedByUserId === "u1").map(action => action.agentId)).size).toBe(1);
+    expect(actions.find(action => action.workspaceId === sharedWorkspace && action.reportedByUserId === "u2")).toMatchObject({ agent: { name: "Member Bot" } });
+    expect(actions.find(action => action.workspaceId === otherWorkspace)).toMatchObject({ reportedByUserId: "u2", agent: { name: "Foreign Bot" } });
+    expect(new Set(actions.map(action => action.agentId)).size).toBe(3);
+  });
+});
 
 describe("MCP OAuth and reporting", () => {
   it("advertises discovery and both supported scopes, and challenges for reading and writing together by default", async () => {
