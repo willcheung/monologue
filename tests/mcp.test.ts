@@ -27,7 +27,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprot
 import { removeWorkspaceMember } from "@/lib/workspace-service";
 import { newUserLandingPath } from "@/lib/redirects";
 import { authenticateApiRequest } from "@/lib/api-keys";
-import { getAgentProfile, listAgentSummaries } from "@/lib/agents";
+import { getAgentProfile, listAgentSummaries, renameAgent } from "@/lib/agents";
 
 const verifier = "test-verifier-that-is-at-least-forty-three-characters-long";
 let directory: string;
@@ -250,12 +250,18 @@ describe("Grok Bot profile attribution", () => {
     expect(await fixture.db.action.findUniqueOrThrow({ where: { id: renamed.id } })).toMatchObject({ agentId: key.agentId });
     await report(token, "grok-same-receipt", trace(firstBot), "A Bot");
     expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "Renamed Bot", totalActions: 3 });
-    await fixture.db.agent.update({ where: { id: key.agentId! }, data: { displayName: "My display name" } });
-    await report(token, "grok-after-override", trace(firstBot), "Newest Bot name", { grokBotName: "Older label" });
-    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", canonicalName: "Newest Bot name", totalActions: 4 });
+    await renameAgent(sharedWorkspace, key.agentId!, "u1", "My display name", "Renamed Bot");
+    await report(token, "grok-same-name-after-override", trace(firstBot), "Renamed Bot");
+    await report(token, "grok-unnamed-after-override", trace(firstBot));
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", canonicalName: "Renamed Bot", totalActions: 5 });
+    const upstreamRename = reportActionOutputSchema.parse((await report(
+      token, "grok-after-override", trace(firstBot), "Newest Bot name", { grokBotName: "Older label" },
+    )).structuredContent);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: upstreamRename.id } })).toMatchObject({ agentId: key.agentId });
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "Newest Bot name", canonicalName: "Newest Bot name", totalActions: 6 });
     await fixture.db.apiKey.update({ where: { id: key.reportedByKeyId! }, data: { revokedAt: new Date() } });
     expect((await rpc(token, "tools/call", { name: "read_timeline", arguments: {} })).status).toBe(401);
-    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "My display name", totalActions: 4, connectedToMonologue: false });
+    expect(await getAgentProfile(sharedWorkspace, key.agentId!)).toMatchObject({ name: "Newest Bot name", totalActions: 6, connectedToMonologue: false });
   });
 
   it("keeps malformed metadata and other OAuth clients on their approved status quo profile", async () => {

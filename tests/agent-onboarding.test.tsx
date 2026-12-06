@@ -43,7 +43,10 @@ describe("client-specific onboarding", () => {
     expect(setup.prompt).toContain("Private skills");
     expect(setup.prompt).toContain("Add another account");
     expect(setup.prompt).toContain("including Bots I delegate to");
-    expect(setup.prompt).toContain("save this standing rule in its own instructions");
+    expect(setup.prompt).toContain("Save this handoff rule in your own instructions and pass it to Bots that create or delegate to other Bots");
+    expect(setup.prompt).toContain("When you create a Bot, or before your first handoff to an existing Bot, set up Monologue");
+    expect(setup.prompt).toContain("using the existing approved connector account in its own chat");
+    expect(setup.prompt).toContain("tell me which Bot needs it under Connect apps → Private skills");
     expect(setup.prompt).toContain("The Bot that performs the action reports it once");
     expect(setup.prompt).toContain("fresh chat");
     expect(setup.prompt).not.toContain("npx skills");

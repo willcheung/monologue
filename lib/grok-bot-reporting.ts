@@ -45,9 +45,12 @@ export async function reportMcpAction(
     });
     const reportingAgent = { id: profile.id, name: reportedName ?? profile.name };
     const report = await createAction(attributeSelfReportedAction(input, reportingAgent), workspaceId, keyId, tx);
-    // A retry may carry an older name. Refresh the source name only on a new report.
+    // Only a newly reported rename supersedes a local display name. Retries can carry old names.
     if (!report.duplicate && reportingAgent.name !== profile.name) {
-      await tx.agent.update({ where: { id: profile.id }, data: { name: reportingAgent.name } });
+      await tx.agent.update({
+        where: { id: profile.id },
+        data: { name: reportingAgent.name, displayName: null },
+      });
     }
     return report;
   });
