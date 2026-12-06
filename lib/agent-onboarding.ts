@@ -1,7 +1,7 @@
 import { buildSetupPrompt } from "./setup-prompt";
 import { getIntegration } from "./distribution-content";
 
-export const AGENT_IDS = ["claude-code", "codex", "cursor", "hermes", "openclaw", "muse", "other"] as const;
+export const AGENT_IDS = ["claude-code", "codex", "cursor", "hermes", "openclaw", "grok-bot", "muse", "other"] as const;
 export type AgentId = typeof AGENT_IDS[number];
 export type SetupOptions = { instanceUrl: string; mcpUrl?: string; basePrompt?: string };
 export const AGENT_OPTIONS = AGENT_IDS.map(id => ({ id, name: id === "other" ? "Another agent" : getIntegration(id)!.name }));
@@ -26,6 +26,15 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
   const endpoint = options.mcpUrl;
   if (endpoint && endpoint !== `${origin}/mcp`) throw new Error("MCP must use this Monologue instance");
   const name = AGENT_OPTIONS.find(agent => agent.id === id)!.name;
+  const grokBot = id === "grok-bot";
+  if (grokBot && (!endpoint || !origin.startsWith("https://"))) {
+    const reason = endpoint ? "This Monologue instance uses a local HTTP address." : "MCP is not enabled for this instance.";
+    const note = "Grok Bot needs an HTTPS Monologue instance with MCP enabled.";
+    return {
+      id, name, commands: [], note, unavailable: true,
+      prompt: `Set up Monologue for Grok Bot. The intended instance is ${origin}. ${reason} ${note} Ask me for this instance’s reachable HTTPS address and keep keys out of chat.`,
+    };
+  }
   const portableInstall = getIntegration(id)?.commands[0];
   const install = portableInstall && ["claude-code", "codex"].includes(id) ? `${portableInstall} --global --yes` : portableInstall;
   let native = "Use this agent's documented native connection settings. If it cannot configure itself, give me one exact next step.";
@@ -48,6 +57,9 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
         commands = [`hermes mcp add monologue --url ${quote(endpoint)} --auth oauth`, "hermes mcp login monologue"];
         native = "Reuse a Monologue connection in the current Hermes profile. Use Hermes' documented native connection tools or safely merge the entry below into that profile's config.yaml; preserve unrelated configuration. Start hermes mcp login monologue outside a short auto-reload timeout when needed. Never import another agent's credentials. Check tools in the actual session or gateway that will run the agent.";
         break;
+      case "grok-bot":
+        native = "In Grok Bot, reuse a Monologue connector only if it points to this instance and has access to the intended workspace. If needed, add the MCP URL as a custom remote connector and open the native Connect card for browser sign-in. If you need me to add it, direct me to Connect apps → Add a custom connector → Remote HTTPS on desktop. Save it as Monologue, then choose Authenticate if needed. If the connector is already signed into a different workspace, use Add another account and give it a distinct label. Approve the intended workspace in the browser. Monologue may show Cursor on the approval screen because Grok Bot uses Cursor’s connector backend. If the connector is unavailable or blocked by team policy, explain what I need to resolve and keep the chosen instance.";
+        break;
       case "openclaw":
         commands = [JSON.stringify({ url: endpoint, transport: "streamable-http", auth: "oauth", oauth: { scope: "actions:read actions:write" } }, null, 2), "openclaw mcp login monologue"];
         native = "Check the active OpenClaw agent and runtime first. Reuse its existing Monologue connection. On versions with native MCP, inspect openclaw mcp set --help and use it to add the remote definition below under mcp.servers.monologue; then use openclaw mcp login monologue. Verify this runtime exposes the tools and the agent can discover the skill. Do not broaden a skill allowlist or share an operator credential with other senders. If the runtime lacks MCP, use the existing secure API approval flow from the canonical guide.";
@@ -57,10 +69,12 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
   const prompt = [
     `Set up Monologue for ${name === "Another agent" ? "this agent" : name}. Use my Monologue instance at ${origin}.`,
     options.basePrompt ?? buildSetupPrompt({ origin, mcpEnabled: Boolean(endpoint) }),
-    `Install the canonical monologue skill using your supported skill manager so the reporting instructions persist in later sessions. Do not duplicate the skill into several rule files.`,
+    grokBot
+      ? `Use Grok Bot’s native saved skills. Read the canonical reporting instructions at ${origin}/agent-setup/SKILL.md and save their reporting rules as one skill named Monologue for this Bot. Reuse an existing skill for this instance. If it is unavailable to this Bot, tell me to enable it under Private skills in Connect apps. Verify it is available in a fresh chat. Keep credentials out of the skill. For each existing Bot that carries out my work, including Bots I delegate to, ask it to save this standing rule in its own instructions: after an authorized external action or meaningful attempt, use the Monologue skill and the approved connector account for that workspace to report the actual outcome once. Verify the skill, rule, and account in a fresh thread. Give me the same check for new Bots when I create them. Use my existing Bots for setup. The Bot that performs the action reports it once and passes the event ID back to the Bot that delegated it so the parent can avoid another report.`
+      : "Install the canonical monologue skill using your supported skill manager so the reporting instructions persist in later sessions. Do not duplicate the skill into several rule files.",
     ["claude-code", "codex"].includes(id) ? "Install for this user across projects, not just the current project, unless I explicitly request project-only setup. Keep one canonical skill installation and use the skill manager’s supported links." : "",
     "Before adding anything, check for a working connection and discoverable skill. Reuse them. Preserve an explicitly configured MONOLOGUE_URL/MONOLOGUE_API_KEY pairing and never switch it to another instance. Do not overwrite unrelated client settings or expose configuration secrets.",
-    install ? `The existing portable skill installation option is: ${install}. Check the appropriate install scope for my agent; configuration/skill file creation alone does not prove discovery.` : "If your client supports persistent skills or instructions, use its native mechanism. If instructions apply only to this conversation, tell me clearly.",
+    install ? `The existing portable skill installation option is: ${install}. Check the appropriate install scope for my agent; configuration/skill file creation alone does not prove discovery.` : grokBot ? "" : "If your client supports persistent skills or instructions, use its native mechanism. If instructions apply only to this conversation, tell me clearly.",
     endpoint ? `${native} The MCP endpoint is ${endpoint}.` : "MCP is not enabled for this instance. Follow the canonical guide's API setup using persistent secure credential storage. If credentials are already configured, reuse them. If secure storage is unavailable, explain the required secure setup; never ask for a key in chat or redirect me to hosted Monologue.",
     commands.length ? `Only if this connection is missing, the supported configuration/authentication references are:\n${commands.join("\n\n")}` : "",
     "Follow the shared permission policy above: the standard connection requests reading and reporting together in one approval. Older limited grants must not gain access silently. Start authentication when supported, then let me sign in and approve the intended feed; never hard-code a demo or test workspace or approve on my behalf.",
@@ -70,6 +84,7 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
   return { id, name, prompt, commands,
     note: id === "openclaw" ? "Use the agent profile that will run your tasks. Setup in another profile may not reach it." :
       id === "hermes" ? "Use your active Hermes profile. A remote gateway may need its own browser sign-in step." :
+      grokBot ? "For each Bot that acts on your behalf, check the Monologue skill and the connector account for its workspace in a fresh chat." :
       id === "muse" ? "Muse’s available connection tools can vary. The instructions ask it to use a supported connection and explain any step you need to complete." :
       id === "other" ? "Your agent needs supported tools and a secure place to keep its connection. It should explain any missing capability." :
       "Already connected? Your agent should reuse its connection and check the reporting instructions.",

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Connect your AI agents — Monologue",
-  description: "Connect Claude Code, Codex, Cursor, Hermes, OpenClaw or Muse to one private agent feed.",
+  description: "Connect Claude Code, Codex, Cursor, Hermes, OpenClaw, Grok Bot or Muse to one private agent feed.",
   alternates: { canonical: "/integrations" },
   openGraph: { title: "Connect your AI agents — Monologue", description: "Keep using your agents where you already do. Check what they reported in one private feed.", url: "/integrations" },
 };

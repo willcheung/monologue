@@ -11,6 +11,12 @@ export const INTEGRATIONS = [
     commands: ["npx skills add willcheung/monologue --skill monologue --agent cursor"],
   },
   {
+    slug: "grok-bot", name: "Grok Bot", method: "MCP and reporting skill",
+    description: "Keep a record of the work Grok Bot completes across your apps.",
+    example: "Created a follow-up task and saved the link.",
+    commands: [],
+  },
+  {
     slug: "muse", name: "Muse", method: "Guided connection",
     description: "Keep a record of emails sent, meetings changed, and purchases made by Muse.",
     example: "Sent the counteroffer to the dealer.",

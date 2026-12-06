@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AGENT_OPTIONS, agentSetup, setupOrigin, type AgentId, type SetupOptions } from "@/lib/agent-onboarding";
 import { CopySetupButton } from "./copy-setup-button";
 
-const logos: Partial<Record<AgentId, string>> = { "claude-code": "/agents/claude-code.webp", codex: "/agents/codex.webp", cursor: "/agents/cursor.webp", hermes: "/agents/hermes.png", openclaw: "/agents/openclaw.svg", muse: "/agents/muse.svg" };
+const logos: Partial<Record<AgentId, string>> = { "claude-code": "/agents/claude-code.webp", codex: "/agents/codex.webp", cursor: "/agents/cursor.webp", hermes: "/agents/hermes.png", openclaw: "/agents/openclaw.svg", "grok-bot": "/agents/grok-bot.png", muse: "/agents/muse.svg" };
 function AgentLogo({ agent }: { agent: AgentId }) {
   const src = logos[agent];
   return <span className="agent-connect-logo" aria-hidden="true">{src ? <Image src={src} width={28} height={28} alt="" unoptimized loading="eager" /> : <Bot size={21} />}</span>;

@@ -10,6 +10,7 @@ Source assets from the Tavily website reference:
 Official-site marks:
 - Hermes: https://web-assets.nousresearch.com/portal/dc54c5c5a7fb196b5db0d1f424c12fb9f007e7bb/assets/hermes-agent/icon.png (linked from https://hermes-agent.nousresearch.com/)
 - OpenClaw: https://openclaw.ai/favicon.svg
+- Grok Bot: 32px icon from the official desktop app (https://grok.com/product/bot)
 - Muse: https://muse.ai/images/favicon/app-squiggle.svg
 
 Another agent uses a neutral agent icon.
