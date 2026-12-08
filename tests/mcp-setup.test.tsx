@@ -29,16 +29,19 @@ describe("MCP setup guidance", () => {
 
   it("labels connection permissions and state without exposing credentials", () => {
     const createdAt = new Date("2026-10-01");
+    const lastUsedAt = new Date("2026-10-02T12:30:00Z");
     const connection = { name: "Codex", prefix: "OAuth connection", createdAt, lastUsedAt: null, revokedAt: null };
     const html = renderToStaticMarkup(<AgentConnections workspaceId="example" connections={[
       { ...connection, id: "test-write", scopes: "actions:write" },
       { ...connection, id: "test-read", scopes: "actions:read" },
-      { ...connection, id: "test-both", scopes: "actions:write actions:read", revokedAt: createdAt },
+      { ...connection, id: "test-both", scopes: "actions:write actions:read", lastUsedAt, revokedAt: new Date("2026-10-03") },
     ]} />);
     expect(html).toContain("Add actions only");
     expect(html).toContain("Read timeline only");
     expect(html).toContain("Read and add actions");
     expect(html).toContain("Revoked");
+    expect(html).toContain('Last used <time dateTime="2026-10-02T12:30:00.000Z">');
+    expect(html).toContain("Never used");
     expect(html.match(/>Revoke<\/button>/g)).toHaveLength(2);
     expect(html).not.toContain("OAuth connection••••");
     expect(html).not.toContain("mlg_mcp_");

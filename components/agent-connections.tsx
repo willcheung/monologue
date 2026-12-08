@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE } from "@/lib/agent-scopes";
+import { useBrowserTime } from "@/lib/use-browser-time";
 
 export type AgentConnectionRecord = {
   id: string;
@@ -14,11 +15,24 @@ export type AgentConnectionRecord = {
   revokedAt: Date | null;
 };
 
-const dateFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+const dateOptions: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+};
+const utcDateFormat = new Intl.DateTimeFormat("en-US", { ...dateOptions, timeZone: "UTC" });
+
+function browserDateFormat() {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", dateOptions);
+    return formatter.resolvedOptions().timeZone ? formatter : utcDateFormat;
+  } catch {
+    return utcDateFormat;
+  }
+}
 
 function connectionPermissions(scopes: string) {
   const grantedScopes = scopes.split(/\s+/);
@@ -36,6 +50,7 @@ export function AgentConnections({ connections, workspaceId, unlinked = false }:
   unlinked?: boolean;
 }) {
   const router = useRouter();
+  const dateFormat = useBrowserTime() ? browserDateFormat() : utcDateFormat;
   const summary = useRef<HTMLElement>(null);
   const [revoking, setRevoking] = useState(false);
   const [refreshing, startTransition] = useTransition();
@@ -74,8 +89,9 @@ export function AgentConnections({ connections, workspaceId, unlinked = false }:
           <div>
             <strong>{unlinked ? connection.name : label}</strong>
             {unlinked && <span>{label}</span>}
-            <span>{connectionPermissions(connection.scopes)} · {connection.revokedAt ? "Revoked" : connection.lastUsedAt ? "Used" : "Never used"}</span>
-            <span>Added <time dateTime={connection.createdAt.toISOString()}>{dateFormat.format(connection.createdAt)} UTC</time></span>
+            <span>{connectionPermissions(connection.scopes)}{connection.revokedAt && " · Revoked"}</span>
+            <span>{connection.lastUsedAt ? <>Last used <time dateTime={connection.lastUsedAt.toISOString()}>{dateFormat.format(connection.lastUsedAt)}</time></> : "Never used"}</span>
+            <span>Added <time dateTime={connection.createdAt.toISOString()}>{dateFormat.format(connection.createdAt)}</time></span>
           </div>
           {!connection.revokedAt && <button type="button" disabled={revoking || refreshing} onClick={(event) => void revoke(connection.id, event.currentTarget)}>Revoke</button>}
         </li>;
