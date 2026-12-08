@@ -1,0 +1,68 @@
+import { expect, test } from "@playwright/test";
+
+const workspaceId = "dev-studio";
+const roster = `/agents?workspaceId=${workspaceId}`;
+
+test("manages each agent’s connections from the roster and keeps setup separate", async ({ page, isMobile }, testInfo) => {
+  await page.goto(roster);
+  const main = page.getByRole("main");
+  const alex = main.getByRole("article")
+    .filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) })
+    .filter({ has: page.getByText("Alex", { exact: true }) });
+  const maya = main.getByRole("article").filter({ has: page.getByText("Maya", { exact: true }) });
+  const alexConnections = alex.getByText("Connections (2)", { exact: true });
+  await alexConnections.focus();
+  await alexConnections.press("Enter");
+  await expect(alex.getByText("Read timeline only")).toBeVisible();
+  await expect(alex.getByText("Add actions only")).toBeVisible();
+  await expect(alex.getByText("Read and add actions")).toHaveCount(0);
+  await maya.getByText("Connections (1)", { exact: true }).click();
+  await expect(maya.getByText("Read and add actions")).toBeVisible();
+  await main.getByText("Other connections (1)").click();
+  await expect(main.getByText("Legacy browser connection")).toBeVisible();
+
+  await main.getByRole("link", { name: "Add agent" }).click();
+  await expect(page).toHaveURL(`/settings/keys?workspaceId=${workspaceId}`);
+  await expect(main.getByRole("heading", { name: "Add an agent." })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  await main.getByText("Connect an agent with an API key").click();
+  const name = `Browser agent ${testInfo.project.name}`;
+  await main.getByRole("textbox", { name: "Agent name" }).fill(name);
+  await main.getByRole("button", { name: "Create API key" }).click();
+  await expect(main.getByText("Your new key")).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "My agents" }).click();
+  await expect(page).toHaveURL(roster);
+  const agent = main.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const details = agent.getByText("Connections (1)", { exact: true });
+  await details.click();
+  const revoke = agent.getByRole("button", { name: "Revoke" });
+  if (isMobile) await revoke.tap();
+  else await revoke.press("Enter");
+  await expect(agent.getByText("Read and add actions · Revoked")).toBeVisible();
+  await expect(agent.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  if (!isMobile) await expect(details).toBeFocused();
+  await page.reload();
+  await details.click();
+  await expect(agent.getByText("Read and add actions · Revoked")).toBeVisible();
+});
+
+test("members can see their own connections and cannot revoke a teammate’s connection", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "monologue-dev-user", value: "dev-maya", url: baseURL! }]);
+  await page.goto(roster);
+  const alex = page.getByRole("article")
+    .filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) })
+    .filter({ has: page.getByText("Alex", { exact: true }) });
+  const maya = page.getByRole("article").filter({ has: page.getByText("Maya", { exact: true }) });
+  await expect(alex.getByRole("heading", { name: "Codex" })).toBeVisible();
+  await expect(alex.getByText(/Connections/)).toHaveCount(0);
+  await maya.getByText("Connections (1)", { exact: true }).click();
+  await expect(maya.getByRole("button", { name: "Revoke" })).toBeVisible();
+  await expect(page.getByText(/Other connections/)).toHaveCount(0);
+
+  const attemptedRevocation = await page.request.delete("/api/keys", {
+    headers: { origin: baseURL!, "x-monologue-workspace": workspaceId },
+    data: { id: "browser-owner-connection" },
+  });
+  expect(attemptedRevocation.status()).toBe(404);
+});

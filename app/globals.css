@@ -520,9 +520,20 @@ dialog.share-layer:not([open]) { display: none; }
 
 .agent-card { position: relative; }
 .agent-card-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.agent-connections { margin-top: 12px; border-top: 1px solid var(--line); }
+.workspace-agents-shell > .agent-connections { margin-top: 24px; }
+.agent-connections > summary { padding: 13px 0; font-size: 13px; font-weight: 700; cursor: pointer; }
+.agent-connections > p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.agent-connections .key-list { margin: 0; padding: 0; list-style: none; }
+.agent-connections .key-row { gap: 8px; padding: 9px 0; }
+.agent-connections .key-row > div { min-width: 0; overflow-wrap: anywhere; }
+.agent-connections .key-row span { font-size: 12px; }
+.agent-connections .key-row button { flex: none; min-height: 44px; padding-inline: 8px; font-size: 12px; }
+.agent-connections .key-row button:disabled { cursor: wait; opacity: .65; }
+.oauth-completion .connection-next a { text-decoration: underline; }
 .agent-profile-link::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
 .agent-profile-link:focus-visible::after { outline: 2px solid var(--accent); }
-.agent-edit-name, .agent-name-form { position: relative; z-index: 1; }
+.agent-edit-name, .agent-name-form, .agent-card .agent-connections { position: relative; z-index: 1; }
 .agent-name-row { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 .agent-name-row h2 { min-width: 0; margin: 0; }
 .agent-edit-name {

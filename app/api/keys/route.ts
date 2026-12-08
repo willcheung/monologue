@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createWorkspaceAgentApiKey } from "@/lib/api-keys";
+import { createWorkspaceAgentApiKey, manageableApiKeysWhere } from "@/lib/api-keys";
 import { db } from "@/lib/db";
 import { isCloudMode } from "@/lib/runtime";
 import { requireSameOrigin } from "@/lib/workspace-http";
@@ -23,9 +23,9 @@ function unavailable() {
 export async function GET(request: Request) {
   if (!isCloudMode()) return unavailable();
   const context = await getWorkspaceContext(request.headers.get("x-monologue-workspace") ?? undefined);
-  if (!context) return json({ success: false, error: "Unauthorized" }, 401);
+  if (!context?.user) return json({ success: false, error: "Unauthorized" }, 401);
   const keys = await db.apiKey.findMany({
-    where: { workspaceId: context.workspace.id, ...(context.role !== "owner" && { createdByUserId: context.user?.id }) },
+    where: manageableApiKeysWhere({ ...context, user: context.user }),
     select: { id: true, name: true, prefix: true, scopes: true, lastUsedAt: true, revokedAt: true, createdAt: true },
     orderBy: { createdAt: "desc" },
   });
@@ -48,11 +48,11 @@ export async function DELETE(request: Request) {
   try { requireSameOrigin(request); } catch { return json({ error: "Origin not allowed" }, 403); }
   if (!isCloudMode()) return unavailable();
   const context = await getWorkspaceContext(request.headers.get("x-monologue-workspace") ?? undefined);
-  if (!context) return json({ success: false, error: "Unauthorized" }, 401);
+  if (!context?.user) return json({ success: false, error: "Unauthorized" }, 401);
   const parsed = revokeKeySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ success: false, error: "Invalid key" }, 400);
   const result = await db.apiKey.updateMany({
-    where: { id: parsed.data.id, workspaceId: context.workspace.id, revokedAt: null, ...(context.role !== "owner" && { createdByUserId: context.user?.id }) },
+    where: { ...manageableApiKeysWhere({ ...context, user: context.user }), id: parsed.data.id, revokedAt: null },
     data: { revokedAt: new Date() },
   });
   if (!result.count) return json({ success: false, error: "Key not found" }, 404);

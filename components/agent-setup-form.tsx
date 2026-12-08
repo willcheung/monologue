@@ -3,18 +3,7 @@
 import { useState } from "react";
 import { AgentSetupChooser } from "@/components/agent-setup-chooser";
 
-export type KeyRecord = {
-  id: string;
-  name: string;
-  prefix: string;
-  scopes: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-};
-
-export function ApiKeyManager({ initialKeys = [], workspaceId, setupPrompt, instanceUrl = "https://www.monologue.events", mcpUrl }: { initialKeys?: KeyRecord[]; workspaceId?: string; setupPrompt?: string; instanceUrl?: string; mcpUrl?: string }) {
-  const [keys, setKeys] = useState<KeyRecord[]>(initialKeys);
+export function AgentSetupForm({ workspaceId, setupPrompt, instanceUrl = "https://www.monologue.events", mcpUrl }: { workspaceId?: string; setupPrompt?: string; instanceUrl?: string; mcpUrl?: string }) {
   const [name, setName] = useState("My first agent");
   const [newKey, setNewKey] = useState<string | null>(null);
   const [keyRevealed, setKeyRevealed] = useState(false);
@@ -23,13 +12,6 @@ export function ApiKeyManager({ initialKeys = [], workspaceId, setupPrompt, inst
   const [error, setError] = useState<string | null>(null);
 
   const requestHeaders = { "Content-Type": "application/json", ...(workspaceId && { "x-monologue-workspace": workspaceId }) };
-
-  async function loadKeys() {
-    const response = await fetch("/api/keys", { headers: requestHeaders });
-    if (!response.ok) throw new Error("Could not refresh connections. Reload this page to check their status.");
-    const body = await response.json();
-    setKeys(body.keys);
-  }
 
   async function createKey(event: React.FormEvent) {
     event.preventDefault();
@@ -41,9 +23,8 @@ export function ApiKeyManager({ initialKeys = [], workspaceId, setupPrompt, inst
       const body = await response.json();
       if (!response.ok) { setError(body.error ?? "Could not create the key"); return; }
       setNewKey(body.key.key);
-      await loadKeys();
     } catch {
-      setError("Could not confirm the connection. Reload this page to check before trying again.");
+      setError("Could not confirm the connection. Check My agents before trying again.");
     } finally { setBusy(false); }
   }
 
@@ -53,19 +34,6 @@ export function ApiKeyManager({ initialKeys = [], workspaceId, setupPrompt, inst
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch { setError("Could not copy the key. Use Reveal and copy it into your agent's secure credentials screen."); }
-  }
-
-  async function revokeKey(id: string) {
-    setBusy(true); setError(null);
-    try {
-      const response = await fetch("/api/keys", {
-        method: "DELETE", headers: requestHeaders, body: JSON.stringify({ id }),
-      });
-      if (!response.ok) { setError("Could not revoke the connection."); return; }
-      await loadKeys();
-    } catch {
-      setError("Could not confirm revocation. Reload this page to check its status.");
-    } finally { setBusy(false); }
   }
 
   return <div className="key-manager">
@@ -89,9 +57,5 @@ export function ApiKeyManager({ initialKeys = [], workspaceId, setupPrompt, inst
     </div>}
     </details>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {keys.length > 0 && <section aria-label="Agent connections"><h2>Agent connections</h2><div className="key-list">{keys.map((key) => <div className="key-row" key={key.id}>
-      <div><strong>{key.name}</strong><span>{key.prefix === "OAuth connection" ? "MCP connection" : `${key.prefix}••••`} · {key.scopes.includes("actions:read") ? key.scopes.includes("actions:write") ? "Read and add actions" : "Read timeline only" : "Add actions only"} · {key.revokedAt ? "Revoked" : key.lastUsedAt ? "Used recently" : "Never used"}</span></div>
-      {!key.revokedAt && <button type="button" disabled={busy} onClick={() => revokeKey(key.id)}>Revoke</button>}
-    </div>)}</div></section>}
   </div>;
 }

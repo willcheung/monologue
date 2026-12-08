@@ -31,6 +31,14 @@ try {
   await run(["--import", resolve("node_modules/tsx/dist/loader.mjs"), resolve("scripts/seed-workspace-dev.ts")], directory);
   const db = new PrismaClient({ datasourceUrl: databaseUrl });
   try {
+    await db.apiKey.createMany({
+      data: [
+        { id: "browser-owner-connection", workspaceId: "dev-studio", agentId: "dev-alex-agent", createdByUserId: "dev-owner", name: "Codex", prefix: "OAuth connection", keyHash: "unused-owner-fixture", scopes: "actions:read" },
+        { id: "browser-owner-second-connection", workspaceId: "dev-studio", agentId: "dev-alex-agent", createdByUserId: "dev-owner", name: "Codex", prefix: "fixture-owner", keyHash: "unused-second-owner-fixture", scopes: "actions:write" },
+        { id: "browser-member-connection", workspaceId: "dev-studio", agentId: "dev-maya-agent", createdByUserId: "dev-maya", name: "Codex", prefix: "OAuth connection", keyHash: "unused-member-fixture", scopes: "actions:write actions:read" },
+        { id: "browser-unlinked-connection", workspaceId: "dev-studio", createdByUserId: "dev-owner", name: "Legacy browser connection", prefix: "fixture-prefix", keyHash: "unused-unlinked-fixture", scopes: "actions:write" },
+      ],
+    });
     await db.agent.create({ data: { id: "browser-quiet-agent", workspaceId: "dev-studio", name: "Quiet fixture", connectedByUserId: "dev-owner" } });
     await db.workspace.create({ data: { id: "browser-legacy", name: "Legacy currency fixture", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
     await db.action.create({ data: { id: "browser-legacy-currency", workspaceId: "browser-legacy", agentName: "Fixture", verb: "Bought", summary: "Legacy currency receipt", category: "purchase", status: "completed", system: "Fixture", value: 1, currency: "123" } });
