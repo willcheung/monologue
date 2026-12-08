@@ -1,6 +1,6 @@
 # Optional Sentry error monitoring
 
-Monologue uses `@sentry/nextjs` for browser, Node.js, Edge and root React-rendering errors. Monitoring is optional: no DSN means no reporting, and `next dev` never initializes the SDK. Use a Sentry Next.js project dedicated to this application. Do not reuse a project that receives another application's events; changing its name does not separate historical events or change where its existing DSN sends errors.
+Monologue Agent Feed uses `@sentry/nextjs` for browser, Node.js, Edge and root React-rendering errors. Monitoring is optional: no DSN means no reporting, and `next dev` never initializes the SDK. Use a Sentry Next.js project dedicated to this application. Do not reuse a project that receives another application's events; changing its name does not separate historical events or change where its existing DSN sends errors.
 
 ## Deployment configuration
 

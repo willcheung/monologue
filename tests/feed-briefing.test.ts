@@ -51,7 +51,7 @@ describe("feed briefing scope", () => {
       expect(briefing.prompt).toContain("http://localhost:3100/mcp");
       expect(briefing.prompt).toContain(buildSetupPrompt({origin:base.origin,workspace:base.workspace}));
       expect(briefing.prompt).toContain("Request actions:read and actions:write together");
-      expect(briefing.prompt).toContain("without reconnecting or asking for a second Monologue reading approval");
+      expect(briefing.prompt).toContain("without reconnecting or asking for a second Monologue Agent Feed reading approval");
       expect(briefing.prompt).toContain("never silently broaden an existing grant");
       expect(briefing.prompt).not.toContain("https://www.monologue.events/mcp");
     }

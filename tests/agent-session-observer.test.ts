@@ -12,11 +12,12 @@ describe("native session evidence", () => {
   it("distinguishes native skill discovery from rereading its body", () => {
     const found = observeSession("claude-code", lines({ type: "system", subtype: "init", skills: ["monologue"], session_id: "fresh-session" }));
     expect(found.skillDiscovered).toBe(true);
+    expect(observeSession("claude-code", lines({ type: "system", subtype: "init", skills: ["monologue-feed"], session_id: "fresh-session" })).skillDiscovered).toBe(true);
     expect(found.skillLoaded).toBe(false);
     expect(observeSession("claude-code", lines({ type: "result", result: "monologue is available" })).skillDiscovered).toBe(false);
   });
   it("requires a successful Codex file read and records tool names without arguments", () => {
-    const item = { type: "command_execution", command: "cat /fixture/skills/monologue/SKILL.md", aggregated_output: "# Monologue\n## Mandatory completion check", exit_code: 0 };
+    const item = { type: "command_execution", command: "cat /fixture/skills/monologue/SKILL.md", aggregated_output: "# Monologue Agent Feed\n## Mandatory completion check", exit_code: 0 };
     expect(observeSession("codex", lines({ type: "item.completed", item })).skillLoaded).toBe(true);
     expect(observeSession("codex", lines({ type: "item.completed", item: { ...item, exit_code: 1 } })).skillLoaded).toBe(false);
     const observed = observeSession("codex", lines({ type: "item.completed", item: { type: "mcp_tool_call", server: "monologue", tool: "report_action", arguments: { private: "must-not-retain" } } }));

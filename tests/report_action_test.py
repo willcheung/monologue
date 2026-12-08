@@ -50,7 +50,7 @@ class ReportActionTests(unittest.TestCase):
             "--metadata", '{"messageId":"fixture-message"}',
         )
         self.assertEqual(result, 0)
-        self.assertEqual(stdout.strip(), "Monologue: reported fixture-event")
+        self.assertEqual(stdout.strip(), "Monologue Agent Feed: reported fixture-event")
         self.assertEqual(stderr, "")
         self.keychain.assert_not_called()
         request = self.urlopen.call_args.args[0]
@@ -70,7 +70,7 @@ class ReportActionTests(unittest.TestCase):
     def test_reports_duplicate_delivery_with_the_original_event_receipt(self):
         self.urlopen.return_value = io.BytesIO(b'{"success":true,"id":"original-event","duplicate":true}')
         result, stdout, stderr = self.run_reporter("--external-id", "fixture-message")
-        self.assertEqual((result, stdout.strip(), stderr), (0, "Monologue: reported original-event", ""))
+        self.assertEqual((result, stdout.strip(), stderr), (0, "Monologue Agent Feed: reported original-event", ""))
 
     def test_missing_key_skips_delivery_without_failing_the_primary_task(self):
         os.environ.pop("MONOLOGUE_API_KEY")

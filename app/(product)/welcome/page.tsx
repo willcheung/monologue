@@ -22,7 +22,7 @@ export default async function WelcomePage() {
       <p className="setup-lede">{setup.mcpAvailable ? "Connect over MCP. Choose your agent and follow its steps. You approve access and keep control." : "Choose your agent and follow its connection steps. You approve access and keep control."}</p>
       <AgentSetupPanel setup={setup} />
       {setup.mcpAvailable && <ApiKeyAside />}
-      {!cloud && <p className="local-setup">Keep your local URL and API key together in your agent’s secure configuration. This instance does not require a hosted Monologue account.</p>}
+      {!cloud && <p className="local-setup">Keep your local URL and API key together in your agent’s secure configuration. This instance does not require a hosted Monologue Agent Feed account.</p>}
       <Link className="primary-button" href="/feed">Open my feed →</Link>
     </main>
   </>;

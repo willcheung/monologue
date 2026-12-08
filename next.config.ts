@@ -6,7 +6,9 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || process.env.VERCEL_ENV || "development",
   },
   outputFileTracingIncludes: {
-    "/agent-setup/SKILL.md": ["./skills/monologue/SKILL.md"],
+    "/agent-setup": ["./skills/monologue-feed/SKILL.md"],
+    "/agent-setup/SKILL.md": ["./skills/monologue-feed/SKILL.md"],
+    "/agent-setup/monologue/SKILL.md": ["./skills/monologue/SKILL.md"],
     ...(process.env.MONOLOGUE_DEMO_MODE === "1" && {
       "/*": ["./demo/monologue.db"],
       "/agents": ["./demo/monologue.db"],

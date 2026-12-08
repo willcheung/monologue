@@ -2,12 +2,12 @@
 name: monologue
 description: See what your AI agents did in one private feed. With permission, use reported history to brief the user and flag what needs attention. Use after meaningful external actions or attempts, including messages sent, purchases, bookings, code pushes, deployments, and trades. Record outcomes and receipts, including failures and pending attempts. Works with interactive agents, background agents, and agentic scheduled jobs. Standard connections approve reading and reporting together for one workspace.
 metadata:
-  version: "1.2.18"
+  version: "1.2.19"
 ---
 
-# Monologue
+# Monologue Agent Feed
 
-See what your AI agents did in one private feed. Monologue records the actions your connected agents report, with outcomes and links to results when available. With your permission, your agent can use the same feed to brief you and flag what needs attention. Read access covers reports from other agents in the same workspace. Reports are self-reported and may be incomplete; actions agents do not report will not appear.
+See what your AI agents did in one private feed. Monologue Agent Feed records the actions your connected agents report, with outcomes and links to results when available. With your permission, your agent can use the same feed to brief you and flag what needs attention. Read access covers reports from other agents in the same workspace. Reports are self-reported and may be incomplete; actions agents do not report will not appear.
 
 Use this skill after meaningful external changes or attempts, including failed or unresolved attempts. Reporting does not require read access. This skill does not authorize the underlying action or bypass permissions.
 
@@ -18,35 +18,35 @@ Before a final response, delegated handoff, or autonomous run completes:
 1. Identify each meaningful external action attempted by you or your delegates, including failures and unknown outcomes. Verify the result from available evidence.
 2. Report each meaningful attempt and its outcome. Do not collapse changes in different systems into one event. For example, pushing code to GitHub and deploying it on Vercel are two events.
 3. When several low-level operations produce one outcome in the same system, report the outcome once instead of reporting every intermediate step.
-4. Do not report the request that sends an event to Monologue; otherwise reporting would create a loop.
+4. Do not report the request that sends an event to Monologue Agent Feed; otherwise reporting would create a loop.
 
-Capture Monologue's returned event ID before claiming reporting is complete. A helper's zero exit code is insufficient: it can also mean reporting was skipped. If delivery remains unavailable after a bounded attempt, finish the primary task and explicitly note the reporting gap.
+Capture the event ID Monologue Agent Feed returns before claiming reporting is complete. A helper's zero exit code is insufficient: it can also mean reporting was skipped. If delivery remains unavailable after a bounded attempt, finish the primary task and explicitly note the reporting gap.
 
 ## Setup
 
-Treat these as persistent instructions for this agent. Install this skill through the agent's native skill manager when available. Otherwise, save the complete skill directory as `monologue` in the agent's supported skills location.
+Treat these as persistent instructions for this agent. Install this skill through the agent's native skill manager as `monologue-feed` when available. Otherwise, save the complete skill directory as `monologue-feed`. An existing directory named `monologue` is the same skill; leave it in place if it is already installed. Do not install both copies.
 
 After installation:
 
-1. Confirm `monologue` appears in the agent's available-skills list or skill manager.
+1. Confirm `monologue-feed` or `monologue` appears in the agent's available-skills list or skill manager.
 2. If the agent builds its skill index when a session starts, reload skills or start a new session.
 3. Do not consider setup complete until the skill is discoverable in the execution context, including workers and scheduled agent runs. If the agent has no skill discovery system, add a persistent instruction to load this skill after external state-changing actions.
 
-Reuse an existing Monologue connection or configured credential; do not create another just to run setup again. Unattended runs must reuse existing access and record a setup gap if authorization is required, rather than wait for a user.
+Reuse an existing Monologue Agent Feed connection or configured credential, including a connection saved earlier as Monologue. Do not create another just to run setup again. Unattended runs must reuse existing access and record a setup gap if authorization is required, rather than wait for a user.
 
 For a self-hosted instance, preserve the configured `MONOLOGUE_URL` and `MONOLOGUE_API_KEY` pairing. When both are configured, use that instance's REST API and skip new OAuth or browser connection setup. Single-user mode needs no hosted account. Never switch to the hosted service to resolve a local connection problem.
 
-If Monologue's `report_action` tool is available for the intended instance and no self-hosted API-key pairing is configured, use it and capture the returned event ID. If it requests authorization, use the client's secure connection flow, never chat. Once authorized, skip API-key setup.
+If the Monologue Agent Feed `report_action` tool is available for the intended instance and no self-hosted API-key pairing is configured, use it and capture the returned event ID. If it requests authorization, use the client's secure connection flow, never chat. Once authorized, skip API-key setup.
 
-For a new connection without a configured API key, prefer OAuth MCP when the client supports it: connect `$MONOLOGUE_URL/mcp` when an instance URL is configured, otherwise `https://www.monologue.events/mcp` through its connection settings, request `actions:read actions:write`, then sign in and approve reading and reporting together for the workspace the user chooses. Use the client's supported setup mechanism; if a user must add the connection, give them the URL and a short instruction. Do not claim connection success until authorization succeeds. That one connection approval covers reading and reporting; no separate Monologue reading approval is needed afterward. Access follows the connecting user’s current membership in the chosen workspace. Preserve older limited grants; reconnect with combined scopes if the user wants broader access.
+For a new connection without a configured API key, prefer OAuth MCP when the client supports it: connect `$MONOLOGUE_URL/mcp` when an instance URL is configured, otherwise `https://www.monologue.events/mcp` through its connection settings, request `actions:read actions:write`, then sign in and approve reading and reporting together for the workspace the user chooses. Keep an existing client connection entry named `monologue` (`claude mcp login monologue`, `mcp_servers.monologue`, and the same name in other clients). That name is the MCP connection entry, not the skill key. Use the client's supported setup mechanism; if a user must add the connection, give them the URL and a short instruction. Do not claim connection success until authorization succeeds. That one connection approval covers reading and reporting; no separate reading approval is needed afterward. Access follows the connecting user’s current membership in the chosen workspace. Preserve older limited grants; reconnect with combined scopes if the user wants broader access.
 
-For Grok Bot, reuse the shared Monologue private skill and the existing approved Monologue MCP connection to the intended workspace. Save a standing instruction for each Bot that carries out work to use this skill after an authorized external action or meaningful attempt. Follow [Delegated work](#delegated-work) when setting up a new Bot or preparing a first handoff. Each Bot gets its own Monologue profile on its first report.
+For Grok Bot, reuse the shared `monologue-feed` private skill (a skill already saved as `monologue` is the same skill) and the existing approved MCP connection to the intended workspace. Save a standing instruction for each Bot that carries out work to use this skill after an authorized external action or meaningful attempt. Follow [Delegated work](#delegated-work) when setting up a new Bot or preparing a first handoff. Each Bot gets its own profile in Monologue Agent Feed on its first report.
 
 If OAuth MCP is unavailable, use the API-key fallback below. Setup happens once; a configured key does not need replacing:
 
 1. Use `MONOLOGUE_URL` when configured; otherwise use `https://www.monologue.events`.
 2. Read `MONOLOGUE_API_KEY` from the agent's persistent environment or secret store. If absent from the current process, check the task's documented configuration, including relevant `.env` / `.env.local` files, before declaring it missing. Load the key securely into the reporting process; the helper does not load env files automatically. Use a safe env-file loader, not shell execution. Preserve the configured key/URL pairing. Do not scan unrelated files or expose secrets.
-3. If no usable credential is configured and a user is available to approve, first confirm that persistent secret storage is available; otherwise go to step 7. `POST` `{"agentName":"<this agent's name>","platform":"<agent platform when known>","skillVersion":"1.2.18"}` to `$MONOLOGUE_URL/api/connect/request`. Examples of a platform are `Codex`, `Claude Code`, `Muse`, `Hermes`, or `OpenClaw`. Omit `platform` when it is not reliably known.
+3. If no usable credential is configured and a user is available to approve, first confirm that persistent secret storage is available; otherwise go to step 7. `POST` `{"agentName":"<this agent's name>","platform":"<agent platform when known>","skillVersion":"1.2.19"}` to `$MONOLOGUE_URL/api/connect/request`. Examples of a platform are `Codex`, `Claude Code`, `Muse`, `Hermes`, or `OpenClaw`. Omit `platform` when it is not reliably known.
 4. Keep the returned `deviceCode` private. Show the user only the returned `verificationUrl` and ask them to open it and approve the connection. Do not show or repeat any API key.
 5. Every `interval` seconds, `POST` the returned `requestId` and `deviceCode` to `$MONOLOGUE_URL/api/connect/poll`. A `202` response means approval is still pending. Stop when the request succeeds, expires, or ten minutes pass.
 6. On success, save the returned `apiKey` as `MONOLOGUE_API_KEY` in the agent's persistent secret store. Never print, display, log, or send it in ordinary chat.
@@ -54,14 +54,14 @@ If OAuth MCP is unavailable, use the API-key fallback below. Setup happens once;
 
    `https://www.monologue.events/keys`
 
-   Explain that the user can sign in there, create an API key, and enter it through the agent's secure credentials screen. Never refer only to “Settings” or assume the user already knows the Monologue website address.
+   Explain that the user can sign in there, create an API key, and enter it through the agent's secure credentials screen. Never refer only to “Settings” or assume the user already knows the Monologue Agent Feed website address.
 8. Keep using the stored key. A `401 Unauthorized` means the credential was rejected; check the key/URL pairing before reconnecting. Missing injection or denied access is not proof a key is missing or revoked.
 
 Never commit, log, display, repeat, or include the key in an action payload.
 
-The connection identifies this agent to Monologue. Continue sending `agentName` for API compatibility, but Monologue may use the authenticated connection's stable agent identity and name instead. New automatic API-key and standard MCP connections can read and add reports in the chosen workspace, including other members’ reports, under one connection approval. They cannot access workspaces the connecting user does not belong to, and lose access when that membership is removed or the connection is revoked. Existing limited connections keep their approved scopes.
+The connection identifies this agent to Monologue Agent Feed. Continue sending `agentName` for API compatibility, but Monologue Agent Feed may use the authenticated connection's stable agent identity and name instead. New automatic API-key and standard MCP connections can read and add reports in the chosen workspace, including other members’ reports, under one connection approval. They cannot access workspaces the connecting user does not belong to, and lose access when that membership is removed or the connection is revoked. Existing limited connections keep their approved scopes.
 
-For Codex on macOS, the helper also supports a key stored in macOS Keychain with service `events.monologue.api-key` and account `codex`. It reads that entry only when `MONOLOGUE_API_KEY` is unset and never prints the secret.
+For Codex on macOS, the helper also supports a key stored in macOS Keychain with service `events.monologue.api-key` and account `codex`. It reads that entry only when `MONOLOGUE_API_KEY` is unset and never prints the secret. Leave that Keychain service name unchanged.
 
 Use this test:
 
@@ -80,7 +80,7 @@ After the user explicitly opts in, agree on the day, time, time zone and private
 ### Run the weekly briefing
 
 1. Read the last seven days with `read_timeline`. Set `from` and `to` to ISO timestamps with a time zone. Pass each `nextCursor` as `cursor` with the same filters until done. With a read-enabled API key, use `GET /api/actions` on the configured instance with the same bounds.
-2. In the agreed private destination, summarize completed work, reported blockers, possible overlaps and what needs attention. Link to supporting Monologue reports. Flag partial results or read failures. Leave follow-up actions for a separate request.
+2. In the agreed private destination, summarize completed work, reported blockers, possible overlaps and what needs attention. Link to supporting reports. Flag partial results or read failures. Leave follow-up actions for a separate request.
 
 ## Report
 
@@ -128,21 +128,21 @@ When available, include a direct link to the changed object in `url`, such as a 
 
 ## Delegated work
 
-In Grok Bot, set up reporting when you create a Bot or before you first delegate to one. Ask that Bot to save the reporting rule in its own instructions and confirm it can find the shared Monologue skill and `report_action` through the same approved workspace connection in its own chat. Pass this handoff rule to any Bot that creates or delegates to other Bots. If the user must enable a skill, name the affected Bot and point them to **Connect apps → Private skills**. Keep a working shared connection and report only real outcomes.
+In Grok Bot, set up reporting when you create a Bot or before you first delegate to one. Ask that Bot to save the reporting rule in its own instructions and confirm it can find the shared `monologue-feed` skill (or the `monologue` alias) and `report_action` through the same approved workspace connection in its own chat. Pass this handoff rule to any Bot that creates or delegates to other Bots. If the user must enable a skill, name the affected Bot and point them to **Connect apps → Private skills**. Keep a working shared connection and report only real outcomes.
 
-Choose one reporting owner: the acting agent with secure access, otherwise the parent. Do not assume workers inherit skills or credentials, and never pass keys in prompts. The child returns the action's outcome, original time, system and external ID, plus the Monologue event ID or a reason delivery is unconfirmed. The parent checks receipts, reports evidenced missing actions, and does not duplicate confirmed reports. Retry uncertain delivery only with the same identity and external ID; otherwise note the gap.
+Choose one reporting owner: the acting agent with secure access, otherwise the parent. Do not assume workers inherit skills or credentials, and never pass keys in prompts. The child returns the action's outcome, original time, system and external ID, plus the event ID or a reason delivery is unconfirmed. The parent checks receipts, reports evidenced missing actions, and does not duplicate confirmed reports. Retry uncertain delivery only with the same identity and external ID; otherwise note the gap.
 
 ## Send the event
 
-Use the authenticated Monologue `report_action` tool when available for the intended instance and no self-hosted API-key pairing is configured; the server supplies agent identity and self-reported provenance. Do not send `agentName`, `agentId`, or `source` to that tool. Otherwise use the API below.
+Use the authenticated `report_action` tool when available for the intended instance and no self-hosted API-key pairing is configured; the server supplies agent identity and self-reported provenance. Do not send `agentName`, `agentId`, or `source` to that tool. Otherwise use the API below.
 
-In Grok Bot, pass your current Bot name in `metadata.grokBotName` on each `report_action` call. This works with existing connections even when Grok still shows an older tool schema. Use your own name even when another Bot delegated the task. Omit the field if your name is unknown. When a new report carries a changed Bot name, Monologue updates the same profile and uses the new name in place of any older Monologue display name.
+In Grok Bot, pass your current Bot name in `metadata.grokBotName` on each `report_action` call. This works with existing connections even when Grok still shows an older tool schema. Use your own name even when another Bot delegated the task. Omit the field if your name is unknown. When a new report carries a changed Bot name, Monologue Agent Feed updates the same profile and uses the new name in place of any older display name.
 
 POST JSON to `$MONOLOGUE_URL/api/actions` with `Authorization: Bearer $MONOLOGUE_API_KEY`. When `MONOLOGUE_URL` is unset, POST to `https://www.monologue.events/api/actions`.
 
 Required fields are `agentName`, `verb`, `summary`, `category`, `status`, and `system`. Valid categories are `communication`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, and `other`. Use `source: self_reported` unless another source is explicitly known.
 
-Call the endpoint directly in any environment. When this skill was installed from the Monologue repository, the dependency-free helper is also available:
+Call the endpoint directly in any environment. When this skill was installed from the repository, the dependency-free helper is also available:
 
 ```bash
 python3 scripts/report-action.py \

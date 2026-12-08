@@ -69,7 +69,7 @@ describe.skipIf(!enabled)("copied instructions → native OAuth → fresh-sessio
       if (path === "/install" && request.method === "GET") return new Response('<!doctype html><meta charset="utf-8"><title>Local installation test</title><form method="post" accept-charset="UTF-8"><label for="prompt">Copied setup instructions</label><textarea id="prompt" name="prompt" rows="25" cols="100"></textarea><button>Use copied instructions</button></form>', { headers: { "Content-Type": "text/html; charset=utf-8" } });
       if (path === "/install" && request.method === "POST") {
         const prompt = (await request.formData()).get("prompt");
-        const client = typeof prompt === "string" && (prompt.startsWith("Set up Monologue for Claude Code.") ? "claude-code" : prompt.startsWith("Set up Monologue for Codex.") ? "codex" : null);
+        const client = typeof prompt === "string" && (prompt.startsWith("Set up Monologue Agent Feed for Claude Code.") ? "claude-code" : prompt.startsWith("Set up Monologue Agent Feed for Codex.") ? "codex" : null);
         if (!client || typeof prompt !== "string" || prompt.length > 20_000) return new Response("Unrecognized setup prompt", { status: 400 });
         await writeFile(join(directory, `${client}-prompt.txt`), prompt.replaceAll("\r\n", "\n"), { mode: 0o600 });
         return new Response("<!doctype html><meta charset=utf-8><title>Clipboard captured</title><p>Copied instructions saved to the isolated test.</p>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -143,7 +143,7 @@ describe.skipIf(!enabled)("copied instructions → native OAuth → fresh-sessio
     const skills = await installedSkillFiles(clientDirectory);
     expect(skills, "One canonical skill, allowing symlinks to the same file").toHaveLength(1);
     const skill = await readFile(skills[0], "utf8");
-    expect(skill).toBe(await readFile("skills/monologue/SKILL.md", "utf8"));
+    expect(skill).toBe(await readFile("skills/monologue-feed/SKILL.md", "utf8"));
     result.skillSha256 = createHash("sha256").update(skill).digest("hex");
     const nativeConfig = (await promisify(execFile)(profile.binary, ["mcp", "get", "monologue", ...(client === "codex" ? ["--json"] : [])], { cwd: profile.project, env: profile.env, timeout: 20_000 })).stdout;
     expect(nativeConfig).toContain(`${origin}/mcp`);

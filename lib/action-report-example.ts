@@ -23,7 +23,7 @@ export function actionReportCurl(origin: string) {
 // MCP report_action rejects agentName, agentId, and source. The other fields match the REST example.
 export function mcpFirstReportPrompt() {
   return [
-    "Send one test report with Monologue's report_action tool.",
+    "Send one test report with Monologue Agent Feed's report_action tool.",
     "The connection supplies your identity. Do not send agentName, agentId, or source.",
     "Use this example from the developer docs:",
     JSON.stringify(ACTION_REPORT_EXAMPLE, null, 2),

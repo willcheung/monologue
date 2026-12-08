@@ -112,7 +112,7 @@ export async function installedSkillFiles(directory: string): Promise<string[]> 
       if (["npm-cache", "node_modules", ".git", "cache", "logs"].includes(entry.name)) continue;
       const full = join(path, entry.name);
       if (entry.isDirectory()) await walk(full, depth + 1);
-      if (entry.name === "monologue" && entry.isSymbolicLink()) {
+      if ((entry.name === "monologue" || entry.name === "monologue-feed") && entry.isSymbolicLink()) {
         const target = await realpath(full);
         if (!target.startsWith(directory + "/")) throw new Error("Skill symlink escaped temporary profile");
         await walk(target, depth + 1);

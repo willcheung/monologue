@@ -9,7 +9,7 @@ import { getSetupContext } from "@/lib/setup-context";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Developer docs — Monologue",
+  title: "Developer docs — Monologue Agent Feed",
   description: "Connect over OAuth MCP. An API key remains available for a self-hosted instance, scripts and cron, or a client without MCP.",
 };
 

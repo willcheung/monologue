@@ -11,12 +11,12 @@ import { OAuthConsent } from "@/components/oauth-consent";
 import { isNativeCallback, type OAuthConsentResult } from "@/lib/oauth-completion";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Connect Monologue", robots: { index: false, follow: false }, referrer: "same-origin" };
+export const metadata: Metadata = { title: "Connect Monologue Agent Feed", robots: { index: false, follow: false }, referrer: "same-origin" };
 export default async function OAuthAuthorizePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const input = await searchParams;
   let validated;
   try { if (!mcpEnabled() || !isCloudMode()) throw new Error(); validated = await validateAuthorization(input); }
-  catch { return <><Header /><main className="connection-shell"><div className="connection-card"><h1>This connection link is unavailable.</h1><p>Start the connection again from your agent.</p><Link href="/">Back to Monologue</Link></div></main></>; }
+  catch { return <><Header /><main className="connection-shell"><div className="connection-card"><h1>This connection link is unavailable.</h1><p>Start the connection again from your agent.</p><Link href="/">Back to Monologue Agent Feed</Link></div></main></>; }
   const { params, client } = validated;
   const canRead = hasApiScope({ scopes: params.scope }, ACTION_READ_SCOPE);
   const canWrite = hasApiScope({ scopes: params.scope }, ACTION_WRITE_SCOPE);

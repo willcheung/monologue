@@ -20,7 +20,7 @@ describe("workspace invitation email", () => {
     expect(await sendInvitationEmail(input)).toBe("sent");
     const [url, request] = fetch.mock.calls[0]; expect(url).toBe("https://api.resend.com/emails");
     expect(request.headers["Idempotency-Key"]).toBe("workspace-invitation/fixture-invitation");
-    expect(JSON.parse(request.body)).toMatchObject({ to: [input.to], from: "Monologue <support@example.test>", subject: "Taylor invited you to Studio on Monologue" });
+    expect(JSON.parse(request.body)).toMatchObject({ to: [input.to], from: "Monologue <support@example.test>", subject: "Taylor invited you to Studio on Monologue Agent Feed" });
     expect(request.signal).toBeInstanceOf(AbortSignal);
   });
   it("never sends without configuration or from the isolated local sample environment", async () => {

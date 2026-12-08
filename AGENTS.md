@@ -8,13 +8,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Monologue repository rules
+# Monologue Agent Feed repository rules
 
 Read [`docs/HOSTED_ARCHITECTURE.md`](docs/HOSTED_ARCHITECTURE.md) before changing routes, authentication, persistence, tenancy, deployment configuration, or repository structure.
 Read [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) before changing product copy, page layout, components, typography, color, or interaction design.
 
-- This repository is the source of truth for the public website, hosted product, ingestion API, database schema, and portable Monologue skill. Do not create a second implementation or a cloud-only fork.
-- Keep product routes in `app/`, reusable UI in `components/`, domain and server logic in `lib/`, database models and migrations in `prisma/`, the agent integration in `skills/monologue/`, and automated checks in `tests/`.
+- This repository is the source of truth for the public website, hosted product, ingestion API, database schema, and portable monologue-feed skill. Do not create a second implementation or a cloud-only fork.
+- Keep product routes in `app/`, reusable UI in `components/`, domain and server logic in `lib/`, database models and migrations in `prisma/`, the agent integration in `skills/monologue-feed/` (compatibility alias: `skills/monologue/`), and automated checks in `tests/`.
 - Keep browser session authentication separate from agent ingestion keys.
 - In hosted mode, every action read and write must be scoped to a workspace. Never accept a workspace ID from an untrusted payload as authorization.
 - Google sign-in is authentication only. Request identity scopes only; Gmail, Calendar, Drive, and other Google API access require separate future integrations and explicit consent.
@@ -28,4 +28,4 @@ Read [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) before changing product co
 
 - Use the installed gstack skills for relevant planning, engineering review, design review, test coverage audits and QA. Match the workflow to the scope of the change, and prefer API/MCP checks for business behavior; use browser checks for navigation, focus and rendering.
 - Use Corey Haines's `marketingskills` collection for marketing work, including website copy, integration descriptions and marketplace listings. Start from existing product context, use `copywriting` for drafts and `copy-editing` for review; use `directory-submissions` for listing strategy and `launch` for launch work when relevant.
-- Keep Monologue's marketing context at ignored `private/product-marketing.md`, and read it before marketing tasks if it exists. This location overrides skills' default `.agents/product-marketing.md` path. Keep strategy and marketplace drafts under ignored `private/` as required above; use verified product behavior and evidence for claims.
+- Keep Monologue Agent Feed's marketing context at ignored `private/product-marketing.md`, and read it before marketing tasks if it exists. This location overrides skills' default `.agents/product-marketing.md` path. Keep strategy and marketplace drafts under ignored `private/` as required above; use verified product behavior and evidence for claims.

@@ -7,7 +7,7 @@ import { getWorkspaceContext } from "@/lib/workspace";
 import { getOAuthConnectionStatus, mcpEnabled } from "@/lib/mcp-oauth";
 import { isCloudMode } from "@/lib/runtime";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Agent connection · Monologue", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Agent connection · Monologue Agent Feed", robots: { index: false, follow: false }, referrer: "no-referrer" };
 export default async function OAuthCompletePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const id = typeof params.connection === "string" ? params.connection : "";

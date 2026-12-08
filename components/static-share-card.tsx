@@ -79,7 +79,7 @@ function drawBrand(context: CanvasRenderingContext2D) {
   drawLogoMark(context, 47, 42, 60);
   context.fillStyle = "#20201d";
   context.font = `700 27px ${getComputedStyle(document.body).getPropertyValue("--font-display").trim()}`;
-  context.fillText("Monologue", 120, 69);
+  context.fillText("Monologue Agent Feed", 120, 69);
   context.fillStyle = "#75736c";
   context.font = "15px Avenir Next, Arial";
   context.fillText("Your agent feed.", 120, 91);
@@ -302,7 +302,7 @@ export function StaticShareCard({ data: originalData, label = "Share" }: { data:
       const blob = imageBlob();
       const file = new File([blob], fileName, { type:"image/png" });
       if (navigator.share && navigator.canShare?.({ files:[file] })) {
-        await navigator.share({ files:[file], title:"Monologue", text:shareSummary(data) });
+        await navigator.share({ files:[file], title:"Monologue Agent Feed", text:shareSummary(data) });
         setNotice("Shared");
       } else {
         saveBlob(blob);

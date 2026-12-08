@@ -53,7 +53,7 @@ export function AgentConnectionApproval({
   return <div className="connection-card">
     <span className="kicker">Connect an agent</span>
     <h1>Connect {agentName} to your feed?</h1>
-    <p>Monologue will create a private connection key and send it directly to this agent. You won&apos;t need to copy or paste anything.</p>
+    <p>Monologue Agent Feed will create a private connection key and send it directly to this agent. You won&apos;t need to copy or paste anything.</p>
     <div className="connection-note"><strong>{agentName}{platform ? ` · ${platform}` : ""} will be able to:</strong><span>Read and add reports in the workspace you choose, including reports from its other agents. Access follows your membership in that workspace.</span></div>
     <label className="workspace-field">Workspace<select value={destination} onChange={event => setDestination(event.target.value)} disabled={state !== "ready"}>{workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.kind === "personal" ? "Personal" : workspace.name}</option>)}</select></label>
     <p>This connection stays in the workspace you choose. It does not grant access to your other apps.</p>

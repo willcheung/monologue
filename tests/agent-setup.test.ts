@@ -6,7 +6,7 @@ import { GET as getMarkdown } from "@/app/agent-setup/SKILL.md/route";
 
 describe("hosted agent setup", () => {
   it("serves the canonical portable skill as markdown", async () => {
-    const canonical = await readFile(path.join(process.cwd(), "skills", "monologue", "SKILL.md"), "utf8");
+    const canonical = await readFile(path.join(process.cwd(), "skills", "monologue-feed", "SKILL.md"), "utf8");
     const response = await getMarkdown();
 
     expect(response.status).toBe(200);
@@ -21,7 +21,7 @@ describe("hosted agent setup", () => {
     expect(canonical).toContain(`skillVersion":"${version}`);
     expect(canonical).toContain("https://www.monologue.events/keys");
     expect(canonical).toContain("Do not collapse changes in different systems into one event");
-    expect(canonical).toContain("Do not report the request that sends an event to Monologue");
+    expect(canonical).toContain("Do not report the request that sends an event to Monologue Agent Feed");
     expect(canonical).toContain("include a direct link to the changed object in `url`");
     expect(canonical).toContain("`changedField`, `before`, and `after`");
     expect(canonical).toContain("before composing the final response to the user");
@@ -40,7 +40,8 @@ describe("hosted agent setup", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(html).toContain("<title>Monologue agent setup</title>");
+    expect(html).toContain("<title>Monologue Agent Feed setup</title>");
+    expect(html).toContain('href="/agent-setup/monologue/SKILL.md"');
     expect(html).toContain('href="/agent-setup/SKILL.md"');
     expect(html).toContain("Mandatory completion check");
     expect(html).toContain("&lt;this agent&#39;s name&gt;");

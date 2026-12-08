@@ -1,6 +1,6 @@
-# Monologue deployment architecture
+# Monologue Agent Feed deployment architecture
 
-This document is the source of truth for where Monologue code belongs and how the open-source and hosted versions stay together.
+This document is the source of truth for where Monologue Agent Feed code belongs and how the open-source and hosted versions stay together.
 
 ## Application capabilities
 
@@ -35,7 +35,7 @@ Implemented in the application:
 - the hosted web product
 - the action ingestion API
 - local and hosted persistence code
-- the portable Monologue skill
+- the portable monologue-feed skill (`monologue` remains a compatibility alias)
 - reusable product and technical documentation and tests
 
 Keep distribution strategy, product sizing, roadmaps, channel status, publisher checklists, and release evidence in ignored `private/` files. All plugin packaging, manifests, build scripts, package tests and marketplace guides are private as well. Public source and documentation support the standalone, self-hosted application and portable skill. Public build and test commands must work without private files. The hosted service uses the shared application code; private distribution wrappers reuse the canonical skill without duplicating the application.
@@ -59,7 +59,7 @@ Do not create separate marketing, cloud-app, or skill repositories. A separate p
 | 28-day activity aggregation | `lib/activity.ts`, `lib/workspace-activity.ts` |
 | Database connection selection | `lib/db.ts` |
 | Models and committed migrations | `prisma/` |
-| Agent-facing installation package | `skills/monologue/` |
+| Agent-facing installation package | `skills/monologue-feed/` (alias: `skills/monologue/`) |
 | Private plugin manifests, wrappers, builders and package checks | ignored `private/` |
 | Automated behavior checks | `tests/` |
 | Human-facing technical decisions | `docs/` |
@@ -75,7 +75,7 @@ Route groups organize code without appearing in public URLs. The application rou
 /integrations/[slug] public platform-specific setup guide
 /templates           public starter prompts for existing agents
 /sitemap.xml         public-page discovery only
-/sign-in             create an account or return to Monologue
+/sign-in             create an account or return to Monologue Agent Feed
 /welcome             optional agent setup guide
 /connect             approve a short-lived agent connection
 /feed                authenticated action feed
@@ -143,7 +143,7 @@ The authorization flow is:
 2. Better Auth starts the provider flow and validates its state.
 3. Google returns to `/api/auth/callback/google`.
 4. A new user is sent to `/settings/keys`, unless they arrived through an agent approval link; a returning user is sent to `/feed` or their requested page.
-5. On first use, Monologue creates one personal workspace owned by that user.
+5. On first use, Monologue Agent Feed creates one personal workspace owned by that user.
 
 Request only the identity scopes needed to sign in:
 
@@ -237,11 +237,11 @@ Security invariants:
 
 1. A visitor clicks **Start your agent feed**.
 2. They continue with Google.
-3. Monologue creates their personal workspace.
+3. Monologue Agent Feed creates their personal workspace.
 4. `/settings/keys` presents the shared client chooser before manual API-key options.
 5. The agent creates a short-lived connection request and gives the user an approval link.
 6. The signed-in user approves the named agent. The browser never receives or displays its API key.
-7. Monologue creates a stable Agent identity and a read-and-write key. The agent claims that key once and stores it in its own secure secret store.
+7. Monologue Agent Feed creates a stable Agent identity and a read-and-write key. The agent claims that key once and stores it in its own secure secret store.
 8. The first reported action appears in `/feed`. Until it does, a live connection shows that the agent is waiting to report, rather than the connect prompt.
 
 Manual key creation remains in `/settings/keys` for connectors that cannot complete the automatic flow. Connection requests store only hashed device and approval codes, expire after ten minutes, and create the long-lived key only when the approved agent claims it.
@@ -258,13 +258,13 @@ The optional `/mcp` endpoint exposes `report_action` (`actions:write`) and `read
 
 It adds OAuth discovery, dynamic client registration, URL-based Client ID Metadata Documents (CIMD), PKCE code exchange and rotating resource-bound tokens in this app; browser sign-in remains separate from agent tokens. Token/code/client secrets are stored as hashes. Each grant uses an existing `ApiKey` row for workspace/Agent attribution, approved scopes and shared revocation, without exposing a REST key. New `McpOAuthClient`, `McpOAuthCode` and `McpOAuthToken` tables are additive; read access needs no further migration. The endpoint defaults off behind `MONOLOGUE_MCP_ENABLED`; see [MCP plan and rollout checks](MCP_PLAN.md) before enabling it.
 
-A Grok Bot connection uses one workspace approval. A first report with valid Bot metadata through its Cursor connector creates that Bot’s profile in the approved workspace. A digest scoped to the workspace and approving user identifies the profile across reports and reconnections. A new report with a changed Bot name updates the existing profile and clears any prior Monologue display name. Unchanged names, missing names, and retries preserve the current display name. OAuth scopes, workspace access and revocation follow the original grant. Reads create no profiles, and historical reports retain their attribution.
+A Grok Bot connection uses one workspace approval. A first report with valid Bot metadata through its Cursor connector creates that Bot’s profile in the approved workspace. A digest scoped to the workspace and approving user identifies the profile across reports and reconnections. A new report with a changed Bot name updates the existing profile and clears any prior Monologue Agent Feed display name. Unchanged names, missing names, and retries preserve the current display name. OAuth scopes, workspace access and revocation follow the original grant. Reads create no profiles, and historical reports retain their attribution.
 
 Public native OAuth clients can vary the port of a registered HTTP localhost, 127.0.0.1 or [::1] callback, as required by RFC 8252/9700. Host, path and query stay byte-for-byte equal; HTTPS, remote and confidential-client callbacks retain exact matching. Metadata URL fetching never follows this callback exception: only public HTTPS metadata addresses remain eligible. Authorization codes store the exact requested callback including port, and token exchange must use that same string.
 
 ### Native OAuth completion
 
-For validated loopback HTTP callbacks, consent keeps the Monologue page open and
+For validated loopback HTTP callbacks, consent keeps the Monologue Agent Feed page open and
 hands the unchanged OAuth response to a separate client callback window. A
 same-origin, no-store status check confirms the existing authorization-code
 exchange before showing success. The callback window is closed when possible.
@@ -337,7 +337,7 @@ A new repository requires all three:
 
 1. an independent owner or access boundary
 2. an independent release lifecycle
-3. no duplication of Monologue application or domain logic
+3. no duplication of Monologue Agent Feed application or domain logic
 
 If all three are not true, the code belongs here.
 

@@ -17,7 +17,7 @@ import styles from "./homepage.module.css";
 export const dynamic = "force-dynamic";
 
 const examples = [
-  { time: "2:43 PM", agent: "Hermes · Henry", category: "code", label: "Code", verb: "Pushed", detail: "the Monologue feed update.", system: "GitHub", context: "Monologue" },
+  { time: "2:43 PM", agent: "Hermes · Henry", category: "code", label: "Code", verb: "Pushed", detail: "the homepage update.", system: "GitHub", context: "Monologue Agent Feed" },
   { time: "1:17 PM", agent: "Muse · Maya", category: "communication", label: "Communication", verb: "Sent", detail: "Sarah a follow-up email confirming Friday's interview.", system: "Gmail", context: "Job Search" },
   { time: "11:04 AM", agent: "Claude · Cal", category: "calendar", label: "Calendar", verb: "Rescheduled", detail: "the dentist appointment.", system: "Google Calendar", before: "Tuesday · 3:00 PM", after: "Thursday · 11:00 AM" },
 ];
@@ -119,7 +119,7 @@ export default async function MarketingPage() {
       </section>
       <section className="why-section">
         <span className="kicker">Why we made it</span>
-        <div><h2>A shared history for you and your agents.</h2><p>We built Monologue to see what our agents did without opening every chat. Your AI agent can use that history too.</p></div>
+        <div><h2>A shared history for you and your agents.</h2><p>We built Monologue Agent Feed to see what our agents did without opening every chat. Your AI agent can use that history too.</p></div>
       </section>
     </main>
   </>;
