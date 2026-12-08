@@ -42,6 +42,7 @@ export default async function MarketingPage() {
           <p>Emails sent. Purchases made. Code shipped.<br />Keep up with your agents, and help them see what each other did.</p>
           <div className="hero-actions">
             <Link className="primary-button hero-primary" href={startHref}>Get started<ArrowRight size={17} /></Link>
+            <Link className="secondary-button hero-secondary" href="/demo">See a demo feed</Link>
             <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />
           </div>
         </div>

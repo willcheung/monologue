@@ -7,6 +7,7 @@ This document is the source of truth for where Monologue code belongs and how th
 Implemented in the application:
 
 - public website at `/` and product feed at `/feed`
+- public sample feed at `/demo`, rendered from a static fixture with no session and no database access
 - single-user and cloud runtime modes
 - workspace-scoped actions and deduplication
 - hashed, revocable cloud agent keys
@@ -67,6 +68,7 @@ Route groups organize code without appearing in public URLs. The application rou
 
 ```text
 /                    marketing homepage
+/demo                public sample feed (static fixture, no session, no database)
 /privacy             hosted-service privacy policy
 /terms               hosted-service terms of service
 /integrations        public agent setup hub
