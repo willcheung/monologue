@@ -4,7 +4,7 @@ The remote endpoint runs in the existing Next.js app, using the official MCP SDK
 
 ## Implementation
 
-The stateless `/mcp` endpoint uses the existing action schema and persistence for reporting and workspace-scoped timeline reading. OAuth discovery, dynamic client registration, URL-based Client ID Metadata Documents (CIMD), mandatory S256 PKCE, resource-bound tokens, rotating refresh tokens, and revocation reuse browser sign-in and Connected agents controls. Credentials are stored as hashes. See the connection, configuration, and local testing instructions below.
+The stateless `/mcp` endpoint uses the existing action schema and persistence for reporting and workspace-scoped timeline reading. OAuth discovery, dynamic client registration, URL-based Client ID Metadata Documents (CIMD), mandatory S256 PKCE, resource-bound tokens, rotating refresh tokens, and revocation reuse browser sign-in and My agents controls. Credentials are stored as hashes. See the connection, configuration, and local testing instructions below.
 
 ## Scope and choices
 
@@ -12,7 +12,7 @@ One app, one database, one action schema. OAuth-capable MCP clients can use dyna
 
 `actions:write actions:read` is the default when no scope is requested and in the initial authorization challenge. Standard setup requests both in one connection approval. Clients can request `actions:read`, `actions:write`, or both. Approval explicitly explains that read access covers the entire private timeline, including other agents' reports. Existing write-only grants never gain read permission automatically. Changing permissions requires a new approval; code exchange and refresh must preserve the approved scopes. No additional schema change is needed for read access.
 
-An MCP connection appears in Connected agents and can be revoked there. Agent identity follows the existing workspace/name convention, so reconnecting the same named agent retains its history. Connections have separate credentials and revocation. Access tokens last one hour. Refresh tokens rotate on use, expire after thirty days, and replay revokes the connection. Codes expire after five minutes and are consumed atomically; valid code replay also revokes that connection. OAuth tokens cannot authenticate to the legacy REST API; API keys cannot authenticate to MCP.
+An MCP connection appears in My agents and can be revoked there. Agent identity follows the existing workspace/name convention, so reconnecting the same named agent retains its history. Connections have separate credentials and revocation. Access tokens last one hour. Refresh tokens rotate on use, expire after thirty days, and replay revokes the connection. Codes expire after five minutes and are consumed atomically; valid code replay also revokes that connection. OAuth tokens cannot authenticate to the legacy REST API; API keys cannot authenticate to MCP.
 
 Enable the endpoint explicitly. The endpoint is disabled by default in a fresh installation. V1 does not require an OpenAI API key, a model, UI widgets, hooks, or new Google scopes. MCP gives clients a secure reporting tool; the portable skill still supplies when-to-report instructions, and reports remain self-reported.
 
@@ -24,7 +24,7 @@ References: [OpenAI authentication](https://developers.openai.com/plugins/build/
 2. The client discovers OAuth and uses its HTTPS client metadata document or dynamically registers its callback. The user signs into Monologue with the existing Google sign-in and approves the displayed read and/or write permissions.
 3. The client exchanges the code with PKCE and securely stores OAuth tokens. No API key is displayed or pasted into chat.
 4. After an external action, the agent calls `report_action` and receives `{ success, id, duplicate }`. The portable skill supplies the reporting boundary and prefers this tool when connected.
-5. Revoke the MCP connection in `/settings/keys` to reject both existing access tokens and refreshes.
+5. Revoke the MCP connection in My agents (`/agents`) to reject both existing access tokens and refreshes.
 
 ## Read the timeline
 

@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
+import { AgentConnections, type AgentConnectionRecord } from "@/components/agent-connections";
 import { Header } from "@/components/header";
 import { canRenameAgent, listAgentSummaries } from "@/lib/agents";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { manageableApiKeysWhere } from "@/lib/api-keys";
+import { db } from "@/lib/db";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
 import { getWorkspaceContext } from "@/lib/workspace";
@@ -19,13 +22,32 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     context = await getWorkspaceContext(params.workspaceId);
     if (!context) notFound();
   }
-  const agents = await listAgentSummaries(context.workspace.id);
+  const workspaceId = context.workspace.id;
+  const [agents, connections] = await Promise.all([
+    listAgentSummaries(workspaceId),
+    context.user ? db.apiKey.findMany({
+      where: manageableApiKeysWhere({ ...context, user: context.user }),
+      select: { id: true, agentId: true, name: true, prefix: true, scopes: true, createdAt: true, lastUsedAt: true, revokedAt: true },
+      orderBy: { createdAt: "desc" },
+    }) : [],
+  ]);
+  const agentIds = new Set(agents.map((agent) => agent.id));
+  const connectionsByAgent = new Map<string, AgentConnectionRecord[]>();
+  const unlinkedConnections: AgentConnectionRecord[] = [];
+  for (const connection of connections) {
+    const { agentId, ...record } = connection;
+    if (agentId && agentIds.has(agentId)) {
+      const agentConnections = connectionsByAgent.get(agentId) ?? [];
+      agentConnections.push(record);
+      connectionsByAgent.set(agentId, agentConnections);
+    } else {
+      unlinkedConnections.push(record);
+    }
+  }
   const setup = agents.length === 0 ? await getSetupContext(context) : null;
   const actionCount = agents.reduce((total, agent) => total + agent.actionCount, 0);
   const systems = new Set(agents.flatMap((agent) => agent.systems)).size;
-  const addAgentHref = isCloudMode() ? `/settings/keys?workspaceId=${encodeURIComponent(context.workspace.id)}` : "/welcome";
-
-
+  const addAgentHref = isCloudMode() ? `/settings/keys?workspaceId=${encodeURIComponent(workspaceId)}` : "/welcome";
 
   return <>
     <Header product signedIn={Boolean(context.user)} workspaceContext={context} />
@@ -36,8 +58,14 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <div className="crew-totals"><span><strong>{agents.length}</strong> {agents.length === 1 ? "agent" : "agents"}</span><span><strong>{actionCount}</strong> {actionCount === 1 ? "action" : "actions"}</span><span><strong>{systems}</strong> {systems === 1 ? "system" : "systems"}</span></div>
       </section>
       {agents.length > 0
-        ? <section aria-label="Workspace agents"><div className="agent-grid">{agents.map(agent => <AgentCard key={agent.id} agent={agent} editable={canRenameAgent(context.workspace, agent.connectedByUserId, context.user?.id ?? null)} />)}</div></section>
+        ? <section aria-label="Workspace agents"><div className="agent-grid">{agents.map(agent => {
+          const agentConnections = connectionsByAgent.get(agent.id);
+          return <AgentCard key={agent.id} agent={agent} editable={canRenameAgent(context.workspace, agent.connectedByUserId, context.user?.id ?? null)}>
+            {agentConnections && <AgentConnections connections={agentConnections} workspaceId={workspaceId} />}
+          </AgentCard>;
+        })}</div></section>
         : <section className="crew-empty"><h2>Your crew is waiting.</h2><p>No agents in this workspace yet. Connect one to start its track record.</p>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}</section>}
+      {unlinkedConnections.length > 0 && <AgentConnections key={workspaceId} connections={unlinkedConnections} workspaceId={workspaceId} unlinked />}
     </main>
   </>;
 }

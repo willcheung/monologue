@@ -34,6 +34,7 @@ describe("OAuth completion", () => {
     const success = renderToStaticMarkup(<OAuthCompletion connectionId="receipt" initial={status} />);
     expect(success).toContain("Codex is connected.");
     expect(success).toContain("/feed?workspaceId=chosen-workspace");
+    expect(success).toContain('href="/agents?workspaceId=chosen-workspace">My agents');
     expect(success).toContain("next reported action");
     for (const state of ["pending", "expired", "revoked"] as const) {
       const html = renderToStaticMarkup(<OAuthCompletion connectionId="receipt" initial={{ ...status, state }} />);

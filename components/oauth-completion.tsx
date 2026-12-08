@@ -61,7 +61,7 @@ export function OAuthCompletion({ connectionId, initial, callbackUrl, callbackWi
       <p>{status.canRead && status.canWrite ? "Your agent can read this feed and add reports." : status.canRead ? "Your agent can read this feed." : "Your agent can add reports to this feed."}
         {status.canWrite && " Its next reported action will appear here."}</p>
       <Link className="primary-button" href={feed}>Open your feed</Link>
-      <p className="connection-next">You can revoke access anytime in Agent connections.</p>
+      <p className="connection-next">You can revoke access anytime in <Link href={`/agents?workspaceId=${encodeURIComponent(status.workspaceId)}`}>My agents</Link>.</p>
     </> : ended ? <>
       <p>{status.state === "revoked" ? "This connection’s access was revoked." : "The connection wasn’t completed before the link expired."} Return to your agent and start the connection again.</p>
       <Link className="primary-button" href={`/settings/keys?workspaceId=${encodeURIComponent(status.workspaceId)}`}>Back to Add agent</Link>

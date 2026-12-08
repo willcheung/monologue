@@ -80,7 +80,7 @@ Route groups organize code without appearing in public URLs. The application rou
 /agents              authenticated selected-workspace agent roster
 /agents/[agentId]    authenticated private agent profile and track record
 /recap               authenticated private 28-day activity, weekly recap and daily summary
-/settings/keys       add agents and manage agent keys
+/settings/keys       add agents and create API keys
 /workspaces          list, select and create personal/shared workspaces
 /settings/workspaces redirect to /workspaces
 /settings/workspace  selected workspace: invite and manage members
@@ -353,6 +353,8 @@ Development impersonation requires NODE_ENV=development, MONOLOGUE_WORKSPACE_DEV
 My agents lists only the displayed workspace’s roster, including teammates’ assistants in shared workspaces. Resolve explicit workspace destinations against authenticated membership before loading agents or their counts; personal and other-workspace agents are excluded. Product feed, My agents, Recap and setup navigation retain the displayed workspace ID, independently of another tab’s selected cookie. Switching workspaces from My agents, Recap or Add agent keeps that destination open with the new checked workspace. Direct agent profiles resolve their workspace against current access independently of the active workspace cookie. Opening full activity explicitly selects that workspace before loading its feed. Personal settings redirect to the workspace list.
 
 The far-right Workspaces dropdown uses the existing membership-checked selection endpoint. After selection it opens the feed with an explicit workspace ID, keeping the visible destination stable across tabs. All product pages use one main navigation with a workspace-bound Add agent link and the far-right chooser; there is no secondary workspace title or menu bar. Shared workspace Settings links live beside Open workspace on `/workspaces`. Create workspace links to the single form at the top of `/workspaces`; personal workspaces still have no settings page.
+
+My agents also lists and revokes hosted credentials for the displayed workspace. Owners can manage all workspace credentials and members can manage credentials they created. The roster groups credentials by the stored agent ID and keeps unlinked credentials accessible in Other connections. Revoking a credential preserves the agent’s reported history.
 
 Authenticated Add agent builds its prompt for this configured instance and intended workspace. It reuses the same portable reporting skill but replaces hosted setup defaults for self-hosted/dev instances, requires one explicit connection approval for reading and reporting in the destination, preserves existing credential pairings and requests reading and reporting together in one approval. All setup surfaces use the same prompt factory, varying only by instance and selected workspace. Signed-out visitors choose a workspace during approval. Unauthorized explicit Add agent destinations return 404 after authentication. Profile headers use their membership-checked workspace; full activity links include both workspace and agent IDs so another tab cannot silently reroute them.
 

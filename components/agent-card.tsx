@@ -1,6 +1,7 @@
 import { AgentName } from "./agent-name";
 import { ArrowUpRight } from "lucide-react";
 import { AgentAvatar } from "./agent-avatar";
+import type { ReactNode } from "react";
 
 function relativeTime(value: Date | null) {
   if (!value) return "No actions yet";
@@ -28,7 +29,7 @@ export type AgentCardData = {
   connectedToMonologue: boolean;
 };
 
-export function AgentCard({ agent, editable }: { agent: AgentCardData; editable: boolean }) {
+export function AgentCard({ agent, editable, children }: { agent: AgentCardData; editable: boolean; children?: ReactNode }) {
   return <article className="agent-card">
     <div className="agent-card-heading">
       <AgentAvatar name={agent.name} />
@@ -44,5 +45,6 @@ export function AgentCard({ agent, editable }: { agent: AgentCardData; editable:
       <strong>{agent.actionCount} {agent.actionCount === 1 ? "action" : "actions"}</strong>
       <span>{relativeTime(agent.lastActive)}</span>
     </div>
+    {children}
   </article>;
 }

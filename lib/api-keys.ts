@@ -22,6 +22,17 @@ type ApiKeyOptions = {
   scopes?: string;
 };
 
+export function manageableApiKeysWhere(context: {
+  workspace: { id: string };
+  user: { id: string };
+  role: "owner" | "member";
+}) {
+  return {
+    workspaceId: context.workspace.id,
+    ...(context.role === "member" && { createdByUserId: context.user.id }),
+  };
+}
+
 export function prepareWorkspaceApiKey(workspaceId: string, name: string, options: ApiKeyOptions = {}) {
   const key = `mlg_live_${randomBytes(24).toString("base64url")}`;
   const normalizedName = name.trim() || "My agent";
