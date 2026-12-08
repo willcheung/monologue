@@ -520,6 +520,7 @@ dialog.share-layer:not([open]) { display: none; }
 
 .agent-card { position: relative; }
 .agent-card-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.agent-shared-connection { display: block; margin-top: 12px; color: var(--muted); font-size: 12px; }
 .agent-connections { margin-top: 12px; border-top: 1px solid var(--line); }
 .workspace-agents-shell > .agent-connections { margin-top: 24px; }
 .agent-connections > summary { padding: 13px 0; font-size: 13px; font-weight: 700; cursor: pointer; }

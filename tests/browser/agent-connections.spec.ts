@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 const workspaceId = "dev-studio";
 const roster = `/agents?workspaceId=${workspaceId}`;
 
+test.use({ timezoneId: "America/Los_Angeles" });
+
 test("manages each agent’s connections from the roster and keeps setup separate", async ({ page, isMobile }, testInfo) => {
   await page.goto(roster);
   const main = page.getByRole("main");
@@ -10,12 +12,21 @@ test("manages each agent’s connections from the roster and keeps setup separat
     .filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) })
     .filter({ has: page.getByText("Alex", { exact: true }) });
   const maya = main.getByRole("article").filter({ has: page.getByText("Maya", { exact: true }) });
+  const grokBot = main.getByRole("article").filter({ has: page.getByRole("heading", { name: "Grok delegate fixture", exact: true }) });
+  await expect(grokBot.getByText("Grok Bot sub-agent", { exact: true })).toBeVisible();
+  await expect(grokBot.getByText("Reports through a shared connection.")).toBeVisible();
+  await expect(grokBot.getByText(/^Connections \(/)).toHaveCount(0);
   const alexConnections = alex.getByText("Connections (2)", { exact: true });
   await alexConnections.focus();
   await alexConnections.press("Enter");
   await expect(alex.getByText("Read timeline only")).toBeVisible();
   await expect(alex.getByText("Add actions only")).toBeVisible();
   await expect(alex.getByText("Read and add actions")).toHaveCount(0);
+  const lastUsed = alex.getByText(/Last used/).locator("time");
+  await expect(lastUsed).toHaveAttribute("datetime", "2026-11-20T20:30:00.000Z");
+  await expect(lastUsed).toHaveText(/12:30 PM PST$/);
+  await expect(alex.locator('time[datetime="2026-07-20T20:30:00.000Z"]')).toHaveText(/1:30 PM PDT$/);
+  await expect(alex.getByText("Never used", { exact: true })).toBeVisible();
   await maya.getByText("Connections (1)", { exact: true }).click();
   await expect(maya.getByText("Read and add actions")).toBeVisible();
   await main.getByText("Other connections (1)").click();
@@ -65,4 +76,23 @@ test("members can see their own connections and cannot revoke a teammate’s con
     data: { id: "browser-owner-connection" },
   });
   expect(attemptedRevocation.status()).toBe(404);
+});
+
+test("uses UTC when the browser cannot identify its local time zone", async ({ page }) => {
+  await page.addInitScript(() => {
+    const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+    Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+      return { ...resolvedOptions.call(this), timeZone: "" };
+    };
+  });
+
+  await page.goto(roster);
+  const alex = page.getByRole("article")
+    .filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) })
+    .filter({ has: page.getByText("Alex", { exact: true }) });
+  await alex.getByRole("button", { name: "Edit name for Codex", exact: true }).click();
+  await page.getByRole("textbox", { name: "Agent name" }).press("Escape");
+  await alex.getByText("Connections (2)", { exact: true }).click();
+  await expect(alex.getByText(/Last used/).locator("time")).toHaveText(/8:30 PM UTC$/);
+  await expect(alex.locator('time[datetime="2026-07-20T20:30:00.000Z"]')).toHaveText(/8:30 PM UTC$/);
 });

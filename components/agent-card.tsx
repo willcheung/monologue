@@ -20,6 +20,7 @@ export type AgentCardData = {
   workspaceId: string;
   name: string;
   platform: string | null;
+  isGrokBotSubAgent: boolean;
   connectedByName?: string | null;
   description: string | null;
   actionCount: number;
@@ -30,10 +31,11 @@ export type AgentCardData = {
 };
 
 export function AgentCard({ agent, editable, children }: { agent: AgentCardData; editable: boolean; children?: ReactNode }) {
+  const platformLabel = agent.isGrokBotSubAgent ? "Grok Bot sub-agent" : agent.platform ?? "AI agent";
   return <article className="agent-card">
     <div className="agent-card-heading">
       <AgentAvatar name={agent.name} />
-      <div><span>{agent.platform ?? "AI agent"}</span><AgentName id={agent.id} name={agent.name} workspaceId={agent.workspaceId} editable={editable} />{agent.connectedByName && <small className="action-person">{agent.connectedByName}</small>}</div>
+      <div><span>{platformLabel}</span><AgentName id={agent.id} name={agent.name} workspaceId={agent.workspaceId} editable={editable} />{agent.connectedByName && <small className="action-person">{agent.connectedByName}</small>}</div>
       <ArrowUpRight size={18} />
     </div>
     <p>{agent.description ?? "An agent with a track record in your Monologue feed."} <em>{agent.mostLikely}</em></p>
@@ -45,6 +47,7 @@ export function AgentCard({ agent, editable, children }: { agent: AgentCardData;
       <strong>{agent.actionCount} {agent.actionCount === 1 ? "action" : "actions"}</strong>
       <span>{relativeTime(agent.lastActive)}</span>
     </div>
+    {agent.isGrokBotSubAgent && <small className="agent-shared-connection">Reports through a shared connection.</small>}
     {children}
   </article>;
 }
