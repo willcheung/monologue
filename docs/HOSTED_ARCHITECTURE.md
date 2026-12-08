@@ -306,6 +306,10 @@ separate dedicated-account check. These tests add no production route or
 authentication behavior. See [onboarding verification](ONBOARDING_TESTS.md)
 for commands, isolation and coverage boundaries.
 
+## Weekly operator funnel
+
+`npm run stats:funnel` prints a read-only signup, connection, first-report, and weekly active reporting funnel for the last 7 days, the previous 7 days, and all time. It uses the app’s database selection (`MONOLOGUE_MODE=cloud` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, otherwise the SQLite `DATABASE_URL`) and runs `SELECT` only. Metric definitions and the exact columns are in the [README weekly funnel section](../README.md#weekly-funnel). The schema has no test or internal account flag, so the counts include those rows.
+
 ## Change and release workflow
 
 - Keep `main` deployable.
