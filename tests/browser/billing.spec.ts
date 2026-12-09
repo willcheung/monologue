@@ -18,7 +18,7 @@ test("shows Pricing in the public header and renders active subscription and can
 
   await page.getByRole("link", { name: "Cancel subscription" }).click();
   await expect(page.getByRole("heading", { name: "Cancel subscription." })).toBeVisible();
-  await expect(page.getByText("Free includes 3 agent feeds and 2 owned workspaces.")).toBeVisible();
+  await expect(page.getByText("Your account keeps 3 included agent feeds and 2 owned workspaces.")).toBeVisible();
   await page.getByRole("link", { name: "Keep subscription" }).click();
   await expect(page.getByRole("heading", { name: "Plus subscription" })).toBeVisible();
 });
