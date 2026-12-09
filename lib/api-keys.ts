@@ -1,3 +1,4 @@
+import { activateAgentFeed } from "./agent-feed-activation";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { credentialMembershipValid, requireWorkspaceAccess } from "./workspace-access";
@@ -66,6 +67,7 @@ export async function createWorkspaceAgentApiKey(workspaceId: string, name: stri
       createdByUserId,
     });
     const record = await transaction.apiKey.create({ data: prepared.data });
+    await activateAgentFeed(transaction, workspaceId, agent.id);
     return { id: record.id, key: prepared.key, prefix: record.prefix, name: record.name, createdAt: record.createdAt };
   });
 }

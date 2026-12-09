@@ -60,5 +60,5 @@ export async function GET(request: NextRequest) {
     to: params.get("to") || undefined,
     search: params.get("search") || undefined,
   }, credential.workspaceId);
-  return NextResponse.json({ success: true, actions });
+  return NextResponse.json({ success: true, actions }, { headers: { "Cache-Control": "private, no-store" } });
 }

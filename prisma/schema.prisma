@@ -31,6 +31,7 @@ model Action {
   createdAt       DateTime  @default(now())
   workspaceId     String
   workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  billingLegacyHistory Boolean @default(false)
   reportedByUserId String?
   reportedByUser User? @relation("ActionPerson", fields: [reportedByUserId], references: [id], onDelete: SetNull)
   reportedByKeyId String?
@@ -55,6 +56,7 @@ model Workspace {
   kind             String @default("personal")
   plan             String @default("free")
   membershipVersion Int @default(0)
+  billingLegacyAccess Boolean @default(false)
   members          WorkspaceMember[]
   invitations      WorkspaceInvitation[]
   reportSettings   WorkspaceReportSettings?
@@ -151,6 +153,8 @@ model Agent {
   platform          String?
   skillVersion      String?
   grokBotIdentity   String?   @unique
+  feedEligibleAt    DateTime?
+  billingLegacyAccess Boolean @default(false)
   connectedByUserId String?
   connectedByUser   User?     @relation("AgentConnector", fields: [connectedByUserId], references: [id], onDelete: SetNull)
   apiKeys           ApiKey[]
@@ -159,6 +163,7 @@ model Agent {
   updatedAt         DateTime  @updatedAt
 
   @@index([workspaceId, name])
+  @@index([workspaceId, feedEligibleAt, id])
   @@index([connectedByUserId])
 }
 
@@ -202,8 +207,24 @@ model User {
   connectedAgents     Agent[]           @relation("AgentConnector")
   createdApiKeys      ApiKey[]          @relation("ApiKeyCreator")
   approvedConnections AgentConnection[] @relation("ConnectionApprover")
+  billingAccount      BillingAccount?
 
   @@map("user")
+}
+
+model BillingAccount {
+  userId               String    @id
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  status               String    @default("free")
+  quantity             Int       @default(0)
+  paidThrough          DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  cardLast4            String?
+  attemptId            String?
+  attemptQuantity      Int?
+  revision             Int       @default(0)
 }
 
 model Session {

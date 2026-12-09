@@ -1,3 +1,5 @@
+import { billingEnabled, INCLUDED_WORKSPACES } from "./billing-config";
+import { paidQuantity } from "./billing-access";
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
@@ -14,7 +16,17 @@ export async function listWorkspaces(userId: string) {
   return db.workspace.findMany({ where: { OR: [{ ownerId: userId }, { kind: "shared", members: { some: { userId } } }] }, orderBy: [{ kind: "asc" }, { createdAt: "asc" }] });
 }
 export async function createSharedWorkspace(userId: string, name: string) {
-  return db.workspace.create({ data: { name: name.trim(), ownerId: userId, kind: "shared", members: { create: { userId, role: "owner" } } } });
+  const data = { name: name.trim(), ownerId: userId, kind: "shared", members: { create: { userId, role: "owner" } } };
+  if (!billingEnabled()) return db.workspace.create({ data });
+  return db.$transaction(async tx => {
+    // Acquire the same database write lock before concurrent workspace reservations.
+    await tx.user.update({ where: { id: userId }, data: { updatedAt: new Date() } });
+    const account = await tx.billingAccount.findUnique({ where: { userId } });
+    if (!paidQuantity(account) && await tx.workspace.count({ where: { ownerId: userId } }) >= INCLUDED_WORKSPACES) {
+      throw new WorkspaceError("You’ve used your included workspaces. Plus includes unlimited workspaces.", 409);
+    }
+    return tx.workspace.create({ data });
+  });
 }
 export async function inviteWorkspaceMember(workspaceId: string, userId: string, email: string) {
   const token = randomBytes(32).toString("base64url");

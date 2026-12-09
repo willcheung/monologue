@@ -1,4 +1,5 @@
 import "server-only";
+import { workspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { buildWeeklyLedger } from "./ledger";
 
@@ -6,8 +7,9 @@ export async function getWeeklyLedger(workspaceId: string, now = new Date(), tim
   // Fetch a slightly wider absolute window, then let the ledger apply the viewer's
   // calendar-day boundaries. This safely covers every UTC offset.
   const start = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000);
+  const { where } = await workspaceFeedAccess(workspaceId);
   const actions = await db.action.findMany({
-    where: { workspaceId, occurredAt: { gte:start, lte:now } },
+    where: { ...where, occurredAt: { gte:start, lte:now } },
     select: {
       occurredAt: true,
       status: true,

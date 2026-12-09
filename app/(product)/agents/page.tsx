@@ -1,3 +1,4 @@
+import { billingEnabled } from "@/lib/billing-config";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
@@ -32,12 +33,14 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       orderBy: { createdAt: "desc" },
     }) : [],
   ]);
-  const agentIds = new Set(agents.map((agent) => agent.id));
+  const agentsById = new Map(agents.map(agent => [agent.id, agent]));
+  const locked = agents.filter(agent => agent.feedAccess === "locked").length;
   const connectionsByAgent = new Map<string, AgentConnectionRecord[]>();
   const unlinkedConnections: AgentConnectionRecord[] = [];
   for (const connection of connections) {
     const { agentId, ...record } = connection;
-    if (agentId && agentIds.has(agentId)) {
+    if (billingEnabled() && (!agentId || agentsById.get(agentId)?.feedAccess === "locked")) record.lastUsedAt = null;
+    if (agentId && agentsById.has(agentId)) {
       const agentConnections = connectionsByAgent.get(agentId) ?? [];
       agentConnections.push(record);
       connectionsByAgent.set(agentId, agentConnections);
@@ -58,6 +61,9 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <div className="crew-title-row"><div><h1>My agents.</h1><p>{context.workspace.kind === "shared" ? "Your team’s agents and their track records in this workspace." : "Your agents and their track records in this workspace."}</p></div><Link className="secondary-button crew-add" href={addAgentHref}>Add agent</Link></div>
         <div className="crew-totals"><span><strong>{agents.length}</strong> {agents.length === 1 ? "agent" : "agents"}</span><span><strong>{actionCount}</strong> {actionCount === 1 ? "action" : "actions"}</span><span><strong>{systems}</strong> {systems === 1 ? "system" : "systems"}</span></div>
       </section>
+      {locked > 0 && <aside className="billing-panel"><p>{locked} {locked === 1 ? "agent has a locked feed" : "agents have locked feeds"}. Reports are saved.</p>
+        {context.role === "owner" ? <Link href="/settings/subscription">Review upgrade</Link> : <p>The workspace owner can unlock these feeds.</p>}
+      </aside>}
       {agents.length > 0
         ? <section aria-label="Workspace agents"><div className="agent-grid">{agents.map(agent => {
           const agentConnections = connectionsByAgent.get(agent.id);

@@ -47,6 +47,7 @@ function sample(input: Sample): Action {
     createdAt: occurredAt,
     workspaceId: "sample",
     reportedByUserId: null,
+    billingLegacyHistory: false,
     reportedByKeyId: null,
   };
 }
