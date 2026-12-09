@@ -94,6 +94,12 @@
   gap: 12px;
 }
 
+.readbackSample {
+  width: min(720px, 100%);
+  margin: 36px auto 0;
+  text-align: left;
+}
+
 @media (min-width: 701px) and (max-width: 900px) {
   .crewSection {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);

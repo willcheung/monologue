@@ -56,6 +56,24 @@ describe("Public sample feed", () => {
     expect(html).toContain("maxRetries = 1");
     expect(html).toContain("Tuesday · 10:00 AM");
     expect(html).toContain('href="/demo?action=demo-casey-push"');
+    const bannerAt = html.indexOf('class="demo-banner"');
+    const feedAt = html.indexOf('aria-label="Agent actions"');
+    const readbackAt = html.indexOf('id="demo-readback"');
+    expect(bannerAt).toBeGreaterThan(-1);
+    expect(bannerAt).toBeLessThan(feedAt);
+    expect(feedAt).toBeLessThan(readbackAt);
+    const readback = html.slice(readbackAt);
+    expect(readback).toContain("Ask any connected agent what happened.");
+    expect(readback).toContain("What did my agents do on March 18?");
+    expect(readback).toContain("Answered from the reports above.");
+    expect(readback).toContain("Moved the vendor call off the standup");
+    expect(readback).toContain("Deployed the billing retry fix");
+    expect(readback).toContain("Sent the signed contract to legal");
+    expect(readback).not.toContain("primary-button");
+    expect(readback).not.toContain("health check");
+    expect(readback).not.toContain("maxRetries");
+    expect(readback).not.toContain("9:30");
+    expect(readback).not.toContain("mail service");
   });
 
   it("offers sign-up in cloud mode without checking a session", async () => {
@@ -92,7 +110,7 @@ describe("Public sample feed", () => {
     }
     expect(demoAction("demo-ivy-followup")?.status).toBe("pending");
     expect(demoAction("customer-row")).toBeUndefined();
-    for (const file of ["app/(marketing)/demo/page.tsx", "lib/demo-feed.ts"]) {
+    for (const file of ["app/(marketing)/demo/page.tsx", "lib/demo-feed.ts", "lib/demo-readback.ts", "components/feed-readback.tsx"]) {
       const source = readFileSync(file, "utf8");
       expect(source).not.toMatch(/@\/lib\/(db|auth|workspace|actions|feed-page)/);
       expect(source).not.toMatch(/\b(findMany|findFirst|findUnique|\$queryRaw|getSession|getWorkspaceContext)\b/);
@@ -111,6 +129,21 @@ describe("Public sample feed", () => {
     const html = await markup(await MarketingPage());
     expect(html).toContain('href="/demo"');
     expect(html).toContain("See a demo feed");
+    const steps = html.slice(html.indexOf('id="how-it-works"'));
+    const startedAt = steps.indexOf("Get started");
+    const readbackAt = steps.indexOf('id="home-readback"');
+    expect(startedAt).toBeGreaterThan(-1);
+    expect(readbackAt).toBeGreaterThan(startedAt);
+    const readback = steps.slice(readbackAt, steps.indexOf("</section>", readbackAt));
+    expect(readback).toContain("Ask any connected agent what happened.");
+    expect(readback).toContain("What did my agents do on March 18?");
+    expect(readback).toContain("Answered from the");
+    expect(readback).toContain("sample feed");
+    expect(readback).toContain("Sam, Ivy, and Casey reported 12 actions");
+    expect(readback).not.toContain("primary-button");
+    expect(readback).not.toContain("health check");
+    expect(readback).not.toContain("maxRetries");
+    expect(readback).not.toContain("9:30");
     expect(touched.session).not.toHaveBeenCalled();
     expect(touched.database).not.toHaveBeenCalled();
   });

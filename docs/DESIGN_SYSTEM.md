@@ -75,6 +75,8 @@ Avoid: **observability, telemetry, trace, span, instrumentation, execution graph
 
 Prefer short concrete sentences. A little wit is welcome in secondary copy, but never invent claims about an agent or obscure what happened.
 
+The public sample at `/demo` is a static fixture and never reads a workspace. Keep its sign-up action in the top banner. A compact read-back below the feed may show one question and a short answer derived from that fixture’s reported names, summaries, statuses, and times — the fields `read_timeline` returns. Do not quote metadata that a timeline read leaves out. The homepage may repeat one shorter sample of that same answer near how-it-works. Get started stays the primary button there.
+
 ## Before shipping UI
 
 - Compare it with the homepage, feed, agent pages, and weekly recap.

@@ -426,10 +426,23 @@ footer { border-top:1px solid var(--line); width:min(1060px,calc(100% - 40px)); 
 .demo-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:28px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:#fff; }
 .demo-banner p { margin:0; color:var(--muted); font-size:14px; line-height:1.45; }
 .demo-banner .primary-button { min-height:44px; padding:0 16px; border-radius:999px; flex:none; }
+.feed-readback { margin-top:34px; padding-top:22px; border-top:1px solid var(--line); }
+.feed-readback > .feed-readback-lead { max-width:none; margin:0 0 14px; color:var(--ink); font-family:var(--font-sans),sans-serif; font-size:16px; font-weight:650; letter-spacing:0; line-height:1.45; }
+.feed-readback-exchange { display:grid; gap:12px; }
+.feed-readback-question,.feed-readback-answer { margin:0; }
+.feed-readback-question { font-family:var(--font-display),cursive; font-size:26px; font-weight:700; line-height:1.2; letter-spacing:-.3px; text-wrap:pretty; }
+.feed-readback-answer { color:#3c3a34; font-size:15px; line-height:1.55; text-wrap:pretty; }
+.feed-readback-who { display:inline-block; margin-right:8px; color:var(--muted); font-family:var(--font-sans),sans-serif; font-size:11px; font-weight:800; letter-spacing:.08em; line-height:1; text-transform:uppercase; vertical-align:2px; }
+.feed-readback-note { margin:10px 0 0; color:var(--muted); font-size:13px; line-height:1.45; }
+.feed-readback-note a { color:var(--muted); font-weight:650; text-decoration:underline; text-underline-offset:2px; }
 @media (max-width:700px) {
   .hero-secondary { width:100%; }
   .demo-banner { align-items:stretch; flex-direction:column; }
   .demo-banner .primary-button { width:100%; }
+  .feed-readback { margin-top:28px; }
+  .feed-readback-question,.feed-readback-answer { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+  .feed-readback-question { font-size:24px; }
+  .feed-readback-who { margin-right:0; }
 }
 .hero-copy:has(.agent-connect-menu[open]) { overflow:visible; }
 .crew-empty .agent-connect-control { text-align:left; }
