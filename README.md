@@ -140,6 +140,32 @@ See [`docs/HOSTED_ARCHITECTURE.md`](docs/HOSTED_ARCHITECTURE.md) for application
 
 Optional browser and server error monitoring uses Sentry. See [`docs/SENTRY.md`](docs/SENTRY.md) for isolated project setup, deployment variables, collection boundaries and verification. Monitoring stays off without a DSN and during local development.
 
+## Weekly funnel
+
+Print a read-only funnel for the hosted or local database:
+
+```bash
+npm run stats:funnel
+npm run stats:funnel -- --json
+```
+
+The script uses the same database selection as the app. It runs `SELECT` only, opens a local SQLite file read-only, and does not print the database URL or auth token.
+
+- Hosted: `MONOLOGUE_MODE=cloud`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. `vercel env pull .env.local` provides them. Do not commit that file.
+- Otherwise: the SQLite `file:` path in `DATABASE_URL`, resolved relative to `prisma/` the same way Prisma does.
+
+Unset variables are filled from `.env.local`, then `.env`. Variables already exported in the shell win. A Turso URL does not select the hosted database unless `MONOLOGUE_MODE=cloud`. `MONOLOGUE_DEMO_MODE=1` reads the demo database instead, still without copying it.
+
+Each run covers the last 7 days, the previous 7 days, and all time. A week is 168 hours ending at the run, in UTC. The previous window stops where the latest window starts, so a timestamp on that boundary is counted once. All time includes every stored row. There is no test or internal account flag, so the counts include those accounts.
+
+| Metric | Reads | Definition |
+| --- | --- | --- |
+| New signups | `user.createdAt` | Users created in the window. Cloud sign-up also creates one personal workspace in that request. Later shared workspaces are not signups. |
+| Workspaces that connected an agent | `ApiKey.createdAt` | Distinct workspaces with an API key created in the window. Manual keys, claimed agent connections, and MCP OAuth approvals all create an `ApiKey`. Unclaimed `AgentConnection` rows do not count. Revoked keys still count. |
+| Workspaces with a first report | `Action.createdAt` | Workspaces whose earliest stored report falls in the window. This is ingest time, not the agent-supplied `occurredAt`. |
+| Weekly active reporting workspaces | `Action.createdAt` | Workspaces with at least one stored report in the window. The last-7-days value is the north star. All time means a workspace has ever reported. |
+| Median signup to first report | `user`, `Workspace`, `Action` | For users created in the window, the median time from `user.createdAt` to the earlier of their personal workspace’s first report (`Workspace.personalOwnerId`) and their first attributed report (`Action.reportedByUserId`). The ratio is how many of those signups have reported. |
+
 ## API
 
 The hosted OAuth MCP endpoint is `/mcp`; it does not accept REST API keys. Its two tools use the same action data and workspace permissions. `read_timeline` defaults to 25 results (maximum 100), supports filters and cursor pagination, and excludes raw metadata and credential identifiers. OAuth tokens cannot authenticate to REST. See [MCP setup and rollout](docs/MCP_PLAN.md) for scopes, configuration and migration requirements.
