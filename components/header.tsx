@@ -1,4 +1,5 @@
-import { billingEnabled } from "@/lib/billing-config";
+import { billingEnabled, subscriptionPlan } from "@/lib/billing-config";
+import { db } from "@/lib/db";
 import Link from "next/link";
 import { isCloudMode, isWorkspaceDev } from "@/lib/runtime";
 import { BrandMark } from "./brand-mark";
@@ -10,6 +11,12 @@ type NavigationWorkspace = { id: string; name: string; kind: string; plan: strin
 export async function Header({ product = false, signedIn = false, workspaceContext }: { product?: boolean; signedIn?: boolean; workspaceContext?: { workspace: NavigationWorkspace; workspaces: NavigationWorkspace[]; user: { id: string; email?: string } | null } }) {
   const cloud = isCloudMode();
   const menuContext = workspaceContext ?? (product && cloud && signedIn ? await getWorkspaceContext() : null);
+  const billingUserId = product && menuContext?.user?.id;
+  const plan = billingUserId && billingEnabled()
+    ? subscriptionPlan((await db.billingAccount.findUnique({
+        where: { userId: billingUserId }, select: { status: true },
+      }))?.status)
+    : undefined;
   const workspaceQuery = cloud && menuContext?.user ? `?workspaceId=${encodeURIComponent(menuContext.workspace.id)}` : "";
   return (
     <><header className={`site-header${product ? " product-header" : ""}`}>
@@ -25,7 +32,7 @@ export async function Header({ product = false, signedIn = false, workspaceConte
             <Link href={`/recap${workspaceQuery}`}>Recap</Link>
             <Link className="secondary-button header-add-agent" href={cloud ? `/settings/keys${workspaceQuery}` : "/welcome"}>Add agent</Link>
             {signedIn && !cloud && !isWorkspaceDev() && <SignOutButton />}
-            {cloud && (menuContext?.user ? <WorkspaceMenu workspace={{ id: menuContext.workspace.id, name: menuContext.workspace.name, kind: menuContext.workspace.kind }} workspaces={menuContext.workspaces.map(({ id, name, kind }) => ({ id, name, kind }))} email={menuContext.user.email} dev={isWorkspaceDev()} userId={menuContext.user.id} /> : <Link href="/workspaces">Workspaces</Link>)}
+            {cloud && (menuContext?.user ? <WorkspaceMenu workspace={{ id: menuContext.workspace.id, name: menuContext.workspace.name, kind: menuContext.workspace.kind }} workspaces={menuContext.workspaces.map(({ id, name, kind }) => ({ id, name, kind }))} email={menuContext.user.email} dev={isWorkspaceDev()} userId={menuContext.user.id} plan={plan} /> : <Link href="/workspaces">Workspaces</Link>)}
           </> : <>
             <Link className="nav-marketing-link" href="/#features">Features</Link>
             <Link className="nav-marketing-link" href="/#how-it-works">How it works</Link>

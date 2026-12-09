@@ -8,6 +8,12 @@ export function billingEnabled() {
   return isCloudMode() && process.env.MONOLOGUE_BILLING_ENABLED === "1";
 }
 
+export type SubscriptionPlan = "Free" | "Plus";
+
+export function subscriptionPlan(status?: string): SubscriptionPlan {
+  return status && ["active", "past_due", "unpaid"].includes(status) ? "Plus" : "Free";
+}
+
 export function monthlyPrice(quantity: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",

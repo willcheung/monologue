@@ -52,7 +52,6 @@ export function WorkspaceList({ workspaces, billing }: { workspaces: ListedWorks
       <button className="primary-button" disabled={busy}>Create workspace</button>
     </form>}
     <p className="workspace-feature-note">{billing && !billing.plus ? `${Math.min(billing.owned, billing.included)} of ${billing.included} owned workspaces used. ` : ""}Each shared workspace supports up to three people, including the owner.</p>
-    {billing && <p className="workspace-feature-note"><Link href="/settings/subscription">Subscription</Link></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <ul className="workspace-list" aria-label="Your workspaces">
       {workspaces.map(workspace => <li key={workspace.id} className="workspace-list-row">

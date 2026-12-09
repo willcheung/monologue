@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { SubscriptionPlan } from "@/lib/billing-config";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Plus } from "lucide-react";
@@ -9,7 +10,7 @@ import { SignOutButton } from "./sign-out-button";
 type Workspace = { id: string; name: string; kind: string };
 const workspaceName = (workspace: Workspace) => workspace.kind === "personal" ? "Personal" : workspace.name;
 
-export function WorkspaceMenu({ workspace, workspaces, email, dev, userId }: { workspace: Workspace; workspaces: Workspace[]; email?: string; dev: boolean; userId: string }) {
+export function WorkspaceMenu({ workspace, workspaces, email, dev, userId, plan }: { workspace: Workspace; workspaces: Workspace[]; email?: string; dev: boolean; userId: string; plan?: SubscriptionPlan }) {
   const router = useRouter();
   const pathname = usePathname();
   const workspacePath = ["/agents", "/recap", "/settings/keys"].includes(pathname) ? pathname : "/feed";
@@ -80,6 +81,11 @@ export function WorkspaceMenu({ workspace, workspaces, email, dev, userId }: { w
         <Link href="/workspaces#workspace-create" onClick={() => setOpen(false)}><Plus size={18} aria-hidden="true" /> Create workspace</Link>
         <Link href="/workspaces" onClick={() => setOpen(false)}>View all workspaces <span aria-hidden="true">→</span></Link>
       </div>
+      {plan && <div className="workspace-menu-actions">
+        <Link className="workspace-menu-subscription" href="/settings/subscription" aria-current={pathname === "/settings/subscription" ? "page" : undefined} onClick={() => setOpen(false)}>
+          Subscription <span className="workspace-plan">{plan} plan</span>
+        </Link>
+      </div>}
       {!dev && <div className="workspace-menu-footer"><SignOutButton /></div>}
       {dev && <div className="workspace-menu-preview"><small>Local preview · sample data</small><label>Try as <select aria-label="Sample account" value={userId} disabled={busy} onChange={event => void change("/api/workspaces/dev", { userId: event.target.value }, "/feed")}><option value="dev-owner">Alex (owner)</option><option value="dev-maya">Maya (member)</option><option value="dev-leo">Leo (invitee)</option><option value="dev-sam">Sam (outside the team)</option></select></label></div>}
     </section>}

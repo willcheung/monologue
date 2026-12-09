@@ -2,6 +2,24 @@ import { expect, test } from "@playwright/test";
 
 test.skip(process.env.MONOLOGUE_BROWSER_BILLING !== "1", "Requires the isolated billing UI fixture");
 
+test("opens Subscription from Workspaces and shows the signed-in account's plan", async ({ page, context, baseURL }) => {
+  await page.goto("/agents?workspaceId=dev-studio");
+  const openWorkspaces = page.getByRole("button", { name: "Workspaces", exact: true });
+  const chooser = page.getByRole("region", { name: "Workspace chooser" });
+  await openWorkspaces.click();
+  await chooser.getByRole("link", { name: "Subscription Plus plan" }).click();
+  await expect(page).toHaveURL("/settings/subscription");
+  await expect(page.getByText("Current plan: Plus", { exact: true })).toBeVisible();
+
+  // Maya is a member in Alex's workspace and has her own Free plan.
+  await context.addCookies([{ name: "monologue-dev-user", value: "dev-maya", url: baseURL! }]);
+  await page.goto("/agents?workspaceId=dev-studio");
+  await openWorkspaces.click();
+  await chooser.getByRole("link", { name: "Subscription Free plan" }).click();
+  await expect(page).toHaveURL("/settings/subscription");
+  await expect(page.getByText("Current plan: Free", { exact: true })).toBeVisible();
+});
+
 test("shows Pricing in the public header and renders active subscription and cancellation review", async ({ page }) => {
   await page.goto("/pricing");
   const navigation = page.getByRole("navigation", { name: "Main navigation" });

@@ -344,6 +344,7 @@ footer { border-top:1px solid var(--line); width:min(1060px,calc(100% - 40px)); 
 .workspace-menu-check { flex: none; color: var(--accent); }
 .workspace-menu-actions { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
 .workspace-menu-actions a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; }
+.workspace-menu-actions .workspace-menu-subscription { justify-content: space-between; }
 .workspace-menu-footer { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .product-header .workspace-menu-footer .sign-out-button { position: static; min-height: 44px; width: 100%; text-align: left; padding: 4px 8px; font-family: var(--font-sans); font-size: 14px; }
 .workspace-menu :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
