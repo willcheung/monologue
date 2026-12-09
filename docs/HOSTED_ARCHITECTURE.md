@@ -240,7 +240,7 @@ Security invariants:
 5. The agent creates a short-lived connection request and gives the user an approval link.
 6. The signed-in user approves the named agent. The browser never receives or displays its API key.
 7. Monologue creates a stable Agent identity and a read-and-write key. The agent claims that key once and stores it in its own secure secret store.
-8. The first reported action appears in `/feed`.
+8. The first reported action appears in `/feed`. Until it does, a live connection shows that the agent is waiting to report, rather than the connect prompt.
 
 Manual key creation remains in `/settings/keys` for connectors that cannot complete the automatic flow. Connection requests store only hashed device and approval codes, expire after ten minutes, and create the long-lived key only when the approved agent claims it.
 

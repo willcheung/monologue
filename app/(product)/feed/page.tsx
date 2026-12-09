@@ -4,6 +4,9 @@ import { ScrollingFeed } from "@/components/scrolling-feed";
 import { Filters } from "@/components/filters";
 import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { FeedWaiting } from "@/components/feed-waiting";
+import { listReportingConnections } from "@/lib/feed-readiness";
+import { apiKeyOnlyConnection } from "@/lib/reporting-connections";
 import { getSetupContext } from "@/lib/setup-context";
 import { feedFilterKeys, feedFilters, listFeedPage } from "@/lib/feed-page";
 import { actionAgent, withAgentName } from "@/lib/agent-names";
@@ -36,7 +39,10 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const filters = feedFilters(cleanParams);
   const page = await listFeedPage(workspaceId, filters);
   const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId }, include: { agent: actionAgent } }) : null;
-  const setup = page.actions.length === 0 && !Object.keys(filters).length ? await getSetupContext(context) : null;
+  const unfilteredEmpty = page.actions.length === 0 && Object.keys(filters).length === 0;
+  const [setup, reporting] = unfilteredEmpty
+    ? await Promise.all([getSetupContext(context), listReportingConnections(workspaceId)])
+    : [null, [] as Awaited<ReturnType<typeof listReportingConnections>>];
 
   return <>
     <Header product signedIn={Boolean(context.user)} workspaceContext={context} />
@@ -44,10 +50,12 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
       <section className="intro"><span className="kicker">What changed?</span><h1>The things your <span className="intro-ending">agents <em>did.</em></span></h1><p>A running record of what they changed on your behalf.</p></section>
       <Filters key={JSON.stringify([workspaceId, queryString])} params={params} workspaceId={workspaceId} />
       <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
-      {page.actions.length === 0 && <section className="feed" aria-label="Agent actions"><div className="empty">
-        <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
-        {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
-      </div></section>}
+      {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
+        ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
+        : <div className="empty">
+          <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
+          {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
+        </div>}</section>}
     </main>
     {detail && <ActionDetail action={withAgentName(detail)} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}
   </>;
