@@ -18,6 +18,7 @@ test("opens Subscription from Workspaces and shows the signed-in account's plan"
   await chooser.getByRole("link", { name: "Subscription Free plan" }).click();
   await expect(page).toHaveURL("/settings/subscription");
   await expect(page.getByText("Current plan: Free", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to My agents", exact: true })).toHaveCount(0);
 });
 
 test("shows Pricing in the public header and renders active subscription and cancellation review", async ({ page }) => {

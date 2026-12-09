@@ -83,7 +83,6 @@ export default async function SubscriptionPage({ searchParams }: {
           {keys && <BillingCard key={billing.purchaseQuantity} publishableKey={keys.publishable} mode="subscribe" quantity={billing.purchaseQuantity} />}
         </section>
       </>}
-      <p className="workspace-feature-note"><Link href="/agents">Back to My agents</Link></p>
     </main>
   </>;
 }
