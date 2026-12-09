@@ -1,3 +1,4 @@
+import { workspaceFeedAccess } from "./billing-access";
 import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
@@ -17,7 +18,8 @@ export async function saveReportSettings(workspaceId: string, userId: string, in
   });
 }
 export async function dailyWorkspaceReport(workspaceId: string, now = new Date()) {
-  const rows = await db.action.findMany({ where: { workspaceId, occurredAt: { gte: new Date(now.getTime()-86400000), lt: now } },
+  const { where } = await workspaceFeedAccess(workspaceId);
+  const rows = await db.action.findMany({ where: { ...where, occurredAt: { gte: new Date(now.getTime()-86400000), lt: now } },
     include: { agent: actionAgent, reportedByUser: { select: { name: true } } }, orderBy: { occurredAt: "desc" } });
   const actions = rows.map(withAgentName);
   return { actions, completed: actions.filter(action => action.status === "completed").length,

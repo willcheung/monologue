@@ -598,3 +598,42 @@ dialog.share-layer:not([open]) { display: none; }
 .agent-name-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-name-form button { padding: 6px 10px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
 .agent-name-form button[type=submit] { background: var(--ink); color: white; }
+
+/* Hosted pricing and subscriptions use the existing paper and button styles. */
+.pricing-shell { max-width:850px; padding-bottom:64px; }
+.pricing-intro, .pricing-note { text-align:center; }
+.pricing-plans { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:24px; }
+.billing-shell { max-width:730px; }
+.billing-panel { border:1px solid var(--line); border-radius:18px; background:#fffdf9; padding:22px; }
+.billing-panel h2, .pricing-features h2 { font:700 32px/1 var(--font-display); margin:0 0 8px; }
+.billing-panel h3 { font-size:16px; margin:0 0 10px; }
+.billing-panel p { color:var(--muted); margin:8px 0; }
+.billing-heading { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+.billing-lines { margin:14px 0; }
+.billing-lines div { display:flex; justify-content:space-between; gap:14px; padding:11px 0; border-bottom:1px solid var(--line); }
+.billing-lines dd { text-align:right; margin:0; }
+.billing-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:14px; }
+.billing-actions a:not([class]) { text-decoration:underline; text-underline-offset:3px; }
+.billing-payment { margin-top:18px; }
+.billing-payment summary { cursor:pointer; min-height:44px; padding-block:10px; font-weight:700; }
+.pricing-plans .billing-panel { display:flex; flex-direction:column; }
+.pricing-plus { background:#f1f5ed; }
+.pricing-price strong { font-size:36px; color:var(--ink); }
+.pricing-plans .primary-button, .pricing-plans .secondary-button { margin-top:auto; justify-content:center; }
+.pricing-checklist { display:grid; gap:8px; list-style:none; padding:0; margin:12px 0 20px; }
+.pricing-checklist li { display:flex; align-items:baseline; gap:8px; }
+.pricing-checklist svg { flex:none; width:16px; height:16px; align-self:start; margin-top:4px; color:var(--sage); }
+.pricing-checklist small { display:block; color:var(--muted); }
+.pricing-features { margin-top:28px; }
+.pricing-features ul { grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid var(--line); padding-top:12px; }
+.header-github-icon { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+.agent-feed-access { color:var(--sage); background:#edf2e8; border-radius:20px; padding:4px 8px; white-space:nowrap; font:700 12px/1.3 var(--font-sans); }
+.agent-feed-locked { color:#674d37; background:#f5ecdf; }
+@media(max-width:580px) {
+  .pricing-plans, .pricing-features ul { grid-template-columns:1fr; }
+  .billing-panel { padding:16px; }
+}
+@media(max-width:520px) {
+  .site-header:not(.product-header) .header-inner:has(.nav-pricing) { height:auto; min-height:64px; flex-wrap:wrap; padding-block:6px; }
+  .header-nav:has(.nav-pricing) { gap:8px; margin-left:auto; }
+}

@@ -1,3 +1,4 @@
+import { billingEnabled } from "@/lib/billing-config";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -49,6 +50,7 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
     redirect(destination);
   }
   return <><Header product signedIn workspaceContext={context} /><main className="connection-shell"><div className="connection-card">
+    {billingEnabled() && <p className="workspace-feature-note">Monologue saves reports even when an agent’s feed is locked.</p>}
     <OAuthConsent action={consent} nativeCallback={isNativeCallback(params.redirect_uri)}
       workspaceId={context.workspace.id} workspaces={context.workspaces}>
     <span className="kicker">Connect your agent</span><h1>Connect {client.name}?</h1>

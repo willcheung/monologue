@@ -1,4 +1,5 @@
 import "server-only";
+import { workspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { activityAccumulator, activityWindow } from "./activity";
 import { dayKey, shiftDayKey } from "./ledger";
@@ -9,11 +10,12 @@ import { dayKey, shiftDayKey } from "./ledger";
 export async function getWorkspaceActivity(workspaceId: string, now = new Date(), timeZone = "UTC") {
   const { startKey, endKey, timeZone: zone } = activityWindow(now, timeZone);
   return db.$transaction(async transaction => {
+    const { where } = await workspaceFeedAccess(workspaceId, transaction);
     const accumulator = activityAccumulator(now, timeZone);
     let before: { id: string; occurredAt: Date } | undefined;
     for (;;) {
       const actions = await transaction.action.findMany({
-        where: { workspaceId, status: "completed", occurredAt: { lte: now }, ...(before && { OR: [
+        where: { ...where, status: "completed", occurredAt: { lte: now }, ...(before && { OR: [
           { occurredAt: { lt: before.occurredAt } },
           { occurredAt: before.occurredAt, id: { lt: before.id } },
         ] }) },

@@ -1,3 +1,4 @@
+import { workspaceFeedAccess } from "./billing-access";
 import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
@@ -34,8 +35,9 @@ export async function readTimeline(input: z.infer<typeof readTimelineSchema>, wo
     try { cursor = cursorSchema.parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString("utf8"))); }
     catch { throw new Error("Invalid timeline cursor. Start again without a cursor."); }
   }
+  const { where } = await workspaceFeedAccess(workspaceId);
   const actions = await db.action.findMany({
-    where: { AND: [buildActionWhere({ ...input, agent: input.agentName }, workspaceId, true), ...(cursor ? [{ OR: [
+    where: { AND: [where, buildActionWhere({ ...input, agent: input.agentName }, workspaceId, true), ...(cursor ? [{ OR: [
       { occurredAt: { lt: new Date(cursor.occurredAt) } },
       { occurredAt: new Date(cursor.occurredAt), id: { lt: cursor.id } },
     ] }] : [])] },

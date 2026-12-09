@@ -1,3 +1,4 @@
+import { workspaceFeedAccess } from "./billing-access";
 import { agentDisplayName, actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { buildActionWhere, type ActionFilters } from "./actions";
@@ -25,7 +26,8 @@ export function decodeFeedCursor(value: string) {
 }
 
 export async function listFeedPage(workspaceId: string, filters: ActionFilters, cursor?: z.infer<typeof cursorSchema>) {
-  const where = { AND: [buildActionWhere(filters, workspaceId)] };
+  const access = await workspaceFeedAccess(workspaceId);
+  const where = { AND: [access.where, buildActionWhere(filters, workspaceId)] };
   if (cursor) {
     const { occurredAt, createdAt, id } = cursor;
     // The leading timestamp range lets SQLite seek directly into the timeline index.
@@ -56,11 +58,12 @@ export async function listFeedPage(workspaceId: string, filters: ActionFilters, 
 }
 
 export async function feedOptions(workspaceId: string) {
+  const { where } = await workspaceFeedAccess(workspaceId);
   const [agents, legacyAgents, systems, projects] = await Promise.all([
-    db.agent.findMany({ where: { workspaceId, actions: { some: { workspaceId } } }, select: actionAgent.select }),
-    db.action.groupBy({ where: { workspaceId, agentId: null }, by: ["agentName"] }),
-    db.action.groupBy({ where: { workspaceId }, by: ["system"], orderBy: { system: "asc" } }),
-    db.action.groupBy({ where: { workspaceId, project: { not: null } }, by: ["project"], orderBy: { project: "asc" } }),
+    db.agent.findMany({ where: { workspaceId, actions: { some: where } }, select: actionAgent.select }),
+    db.action.groupBy({ where: { AND: [where, { agentId: null }] }, by: ["agentName"] }),
+    db.action.groupBy({ where, by: ["system"], orderBy: { system: "asc" } }),
+    db.action.groupBy({ where: { ...where, project: { not: null } }, by: ["project"], orderBy: { project: "asc" } }),
   ]);
   return {
     agents: [...new Set([...agents.map(agentDisplayName), ...legacyAgents.map(row => row.agentName)])].sort((a,b) => a.localeCompare(b)),

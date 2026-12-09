@@ -392,3 +392,38 @@ Creating an invitation sends a transactional email when `RESEND_API_KEY` and `MO
 The invitation remains valid if sending cannot be confirmed; the owner receives its copyable link and a truthful status. Provider acceptance confirms sending, not inbox delivery. An unconfigured self-hosted installation keeps the manual-link flow. No raw invitation token is stored in the database; email providers necessarily process the intended recipient, inviter/workspace names and the private join link. Operator privacy disclosures should identify the outgoing provider before enabling it. Resend open/click tracking should remain disabled for these private links.
 
 A valid invitation token permits only the inviter/workspace welcome preview before sign-in, not feed access. Resolve that preview from the hashed-token record, never names supplied in a URL; do not expose the recipient address on the unsigned sign-in page. Invitation pages are dynamic, non-indexed and no-referrer. Preserve the join callback for new and returning Google users. Joining still requires the exact invited verified email and available capacity; wrong-account users get an explicit account-switch button. An already-accepted link opens the workspace only for the matching current member. No agent installation is required to join.
+
+## Hosted billing
+
+Billing is available in cloud mode behind `MONOLOGUE_BILLING_ENABLED=1`. Apply the
+billing migration before enabling it. Configure `STRIPE_SECRET_KEY`,
+`STRIPE_PUBLISHABLE_KEY`, `STRIPE_AGENT_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` in the
+hosted environment. Use a Stripe sandbox and an isolated database for staging.
+The Price must be licensed, recurring monthly, and $2 USD. Verify your tax setup
+and the hosted terms and privacy text before enabling live charges.
+
+Point a Stripe webhook endpoint at `/api/billing/webhook` for
+`invoice.paid`, `invoice.payment_failed`, `customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted`,
+`customer.subscription.pending_update_applied`, and
+`customer.subscription.pending_update_expired`. Use the signing secret from that
+endpoint. Monologue verifies signatures and reconciles current Stripe state.
+Never put the secret key, signing secret, or payment client secrets in logs or
+client-side configuration.
+
+Payment Element handles card collection and any required bank authentication.
+The billing screen uses the owner’s account regardless of the selected workspace.
+Canceling takes effect at the end of the paid period. The owner can stop a
+scheduled cancellation before then. Three feeds and two owned workspaces are
+included on Free. Upgrade quotes use reporting profiles across owned workspaces.
+Credentials that relay separately named agents only count as a separate feed if
+they report under their own identity. A workspace member uses the owner’s feed
+access, subject to their current membership and approved scopes. Feed locks
+affect reads and aggregates. Authorized reporting continues.
+
+The rollout migration preserves existing owned workspaces, connected agent
+identities, and unattributed historical activity. Existing workspaces and
+identities count toward the included limits. New activity on existing agents
+remains readable. New agents and workspaces beyond the included limits require
+Plus. Apply the access snapshot immediately before enabling billing so it captures
+existing accounts at launch.

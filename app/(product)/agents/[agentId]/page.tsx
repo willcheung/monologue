@@ -1,3 +1,4 @@
+import { workspaceFeedAccess } from "@/lib/billing-access";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -32,11 +33,18 @@ export default async function AgentProfilePage({ params, searchParams }: { param
     context = await getWorkspaceContext(workspaceId);
     if (!context) notFound();
   }
+  const access = await workspaceFeedAccess(context.workspace.id);
+  const agent = access.accessFor(agentId) === "locked" ? await db.agent.findFirst({
+    where: { id: agentId, workspaceId: context.workspace.id }, select: { feedEligibleAt: true },
+  }) : null;
+  if (agent && access.accessFor(agentId, agent.feedEligibleAt !== null) === "locked") {
+    redirect(`/agents?workspaceId=${encodeURIComponent(context.workspace.id)}`);
+  }
   const profile = await getAgentProfile(context.workspace.id, agentId);
   if (!profile) notFound();
   const rawSearch = await searchParams;
   const actionId = Array.isArray(rawSearch.action) ? rawSearch.action[0] : rawSearch.action;
-  const detail = actionId ? await db.action.findFirst({ where: { id:actionId, workspaceId:context.workspace.id, agentId } }) : null;
+  const detail = actionId ? await db.action.findFirst({ where: { id: actionId, AND: [access.where, { agentId }] } }) : null;
   const description = profile.description ?? `${profile.platform ?? profile.name} agent with a track record in your Monologue Agent Feed.`;
   const basePath = `/agents/${profile.id}`;
   const profileShareData: ShareCardData = {

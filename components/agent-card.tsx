@@ -1,3 +1,4 @@
+import type { AgentFeedAccess } from "@/lib/billing-access";
 import { AgentName } from "./agent-name";
 import { ArrowUpRight } from "lucide-react";
 import { AgentAvatar } from "./agent-avatar";
@@ -23,6 +24,7 @@ export type AgentCardData = {
   isGrokBotSubAgent: boolean;
   connectedByName?: string | null;
   description: string | null;
+  feedAccess?: AgentFeedAccess;
   actionCount: number;
   lastActive: Date | null;
   systems: string[];
@@ -32,12 +34,15 @@ export type AgentCardData = {
 
 export function AgentCard({ agent, editable, children }: { agent: AgentCardData; editable: boolean; children?: ReactNode }) {
   const platformLabel = agent.isGrokBotSubAgent ? "Grok Bot sub-agent" : agent.platform ?? "AI agent";
+  const locked = agent.feedAccess === "locked";
+  const badge = { included: "Included", paid: "Paid access", locked: "Feed locked", waiting: "Waiting for reports" };
   return <article className="agent-card">
     <div className="agent-card-heading">
       <AgentAvatar name={agent.name} />
-      <div><span>{platformLabel}</span><AgentName id={agent.id} name={agent.name} workspaceId={agent.workspaceId} editable={editable} />{agent.connectedByName && <small className="action-person">{agent.connectedByName}</small>}</div>
-      <ArrowUpRight size={18} />
+      <div><span>{platformLabel}</span><AgentName id={agent.id} name={agent.name} workspaceId={agent.workspaceId} editable={editable} link={!locked} />{agent.connectedByName && <small className="action-person">{agent.connectedByName}</small>}</div>
+      {agent.feedAccess ? <span className={`agent-feed-access${locked ? " agent-feed-locked" : ""}`}>{badge[agent.feedAccess]}</span> : <ArrowUpRight size={18} />}
     </div>
+    {locked ? <p>Reporting stays on.</p> : <>
     <p>{agent.description ?? "An agent with a track record in your Monologue Agent Feed."} <em>{agent.mostLikely}</em></p>
     <div className="agent-card-systems">
       <span>Has worked with</span>
@@ -47,6 +52,7 @@ export function AgentCard({ agent, editable, children }: { agent: AgentCardData;
       <strong>{agent.actionCount} {agent.actionCount === 1 ? "action" : "actions"}</strong>
       <span>{relativeTime(agent.lastActive)}</span>
     </div>
+    </>}
     {agent.isGrokBotSubAgent && <small className="agent-shared-connection">Reports through a shared connection.</small>}
     {children}
   </article>;

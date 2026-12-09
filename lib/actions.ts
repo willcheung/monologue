@@ -1,9 +1,11 @@
+import { workspaceFeedAccess } from "./billing-access";
+import { activateAgentFeed } from "./agent-feed-activation";
 import { actionAgent, withAgentName } from "./agent-names";
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import type { ActionInput } from "./action-schema";
 import { CATEGORIES, STATUSES } from "./constants";
-import { LOCAL_WORKSPACE_ID } from "./runtime";
+import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
 import { actionDateBounds } from "./action-dates";
 
 export type ActionFilters = {
@@ -45,7 +47,8 @@ export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WOR
 }
 
 export async function listActions(filters: ActionFilters = {}, workspaceId = LOCAL_WORKSPACE_ID) {
-  const actions = await db.action.findMany({ where: buildActionWhere(filters, workspaceId, true), include: { agent: actionAgent, reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }] });
+  const { where } = await workspaceFeedAccess(workspaceId);
+  const actions = await db.action.findMany({ where: { AND: [where, buildActionWhere(filters, workspaceId, true)] }, include: { agent: actionAgent, reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }] });
   return actions.map(withAgentName);
 }
 
@@ -64,11 +67,14 @@ export async function createAction(
   input: ActionInput,
   workspaceId = LOCAL_WORKSPACE_ID,
   reportedByKeyId: string | null = null,
-  database: Pick<Prisma.TransactionClient, "action" | "apiKey"> = db,
+  database: Pick<Prisma.TransactionClient, "action" | "apiKey" | "agent"> = db,
 ) {
   if (input.externalId) {
     const existing = await database.action.findFirst({ where: actionIdentity(input, workspaceId) });
-    if (existing) return { action: existing, duplicate: true };
+    if (existing) {
+      if (isCloudMode()) await activateAgentFeed(database, workspaceId, existing.agentId, existing.createdAt);
+      return { action: existing, duplicate: true };
+    }
   }
 
   const reporter = reportedByKeyId ? await database.apiKey.findFirst({ where: { id: reportedByKeyId, workspaceId }, select: { createdByUserId: true } }) : null;
@@ -83,10 +89,12 @@ export async function createAction(
         metadata: input.metadata as Prisma.InputJsonValue | undefined,
       },
     });
+    if (isCloudMode()) await activateAgentFeed(database, workspaceId, action.agentId, action.createdAt);
     return { action, duplicate: false };
   } catch (error) {
     if (input.externalId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const action = await database.action.findFirstOrThrow({ where: actionIdentity(input, workspaceId) });
+      if (isCloudMode()) await activateAgentFeed(database, workspaceId, action.agentId, action.createdAt);
       return { action, duplicate: true };
     }
     throw error;

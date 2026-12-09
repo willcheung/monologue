@@ -5,8 +5,9 @@ import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 
-export function AgentName({ id, name, workspaceId, editable }: {
+export function AgentName({ id, name, workspaceId, editable, link = true }: {
   id: string; name: string; workspaceId: string; editable: boolean;
+  link?: boolean;
 }) {
   const router = useRouter();
   const [edit, setEdit] = useState<{ previous: string; draft: string } | null>(null);
@@ -57,7 +58,7 @@ export function AgentName({ id, name, workspaceId, editable }: {
   }
 
   if (!edit) return <div className="agent-name-row">
-    <h2><Link className="agent-profile-link" href={`/agents/${id}`}>{name}</Link></h2>
+    <h2>{link ? <Link className="agent-profile-link" href={`/agents/${id}`}>{name}</Link> : name}</h2>
     {editable && (
       <button className="agent-edit-name" ref={trigger} type="button" disabled={refreshing}
         aria-label={`Edit name for ${name}`} title="Edit agent name"

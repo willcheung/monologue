@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { workspaceFeedAccess } from "@/lib/billing-access";
 import { notFound, redirect } from "next/navigation";
 import { ActionDetail } from "@/components/action-detail";
 import { ScrollingFeed } from "@/components/scrolling-feed";
@@ -38,9 +40,9 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   }
   const queryString = cleanParams.toString();
   const filters = feedFilters(cleanParams);
-  const page = await listFeedPage(workspaceId, filters);
-  const detail = params.action ? await db.action.findFirst({ where: { id: params.action, workspaceId }, include: { agent: actionAgent } }) : null;
-  const unfilteredEmpty = page.actions.length === 0 && Object.keys(filters).length === 0;
+  const [page, access] = await Promise.all([listFeedPage(workspaceId, filters), workspaceFeedAccess(workspaceId)]);
+  const detail = params.action ? await db.action.findFirst({ where: { ...access.where, id: params.action }, include: { agent: actionAgent } }) : null;
+  const unfilteredEmpty = !access.locked && page.actions.length === 0 && Object.keys(filters).length === 0;
   const [setup, reporting] = unfilteredEmpty
     ? await Promise.all([getSetupContext(context), listReportingConnections(workspaceId)])
     : [null, [] as Awaited<ReturnType<typeof listReportingConnections>>];
@@ -54,7 +56,8 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
       {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
         ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
         : <div className="empty">
-          <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
+          <h2>{access.locked ? "Workspace activity is locked" : setup ? "Connect an agent" : "No matching actions"}</h2>
+          {access.locked && (context.role === "owner" ? <Link href="/settings/subscription">Review upgrade</Link> : <p>The workspace owner can unlock this activity.</p>)}
           {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
           {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
           {setup?.mcpAvailable && <ApiKeyAside />}

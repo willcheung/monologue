@@ -6,6 +6,7 @@ import { createClient } from "@libsql/client";
 import { PrismaClient } from "@prisma/client";
 import { PrismaLibSQL } from "@prisma/adapter-libsql";
 import { NextRequest } from "next/server";
+import Stripe from "stripe";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ db: undefined as unknown as PrismaClient, context: vi.fn(), canRead: vi.fn() }));
@@ -13,6 +14,25 @@ vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
 vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: fixture.context, canReadWorkspace: fixture.canRead }));
 vi.mock("server-only", () => ({}));
 
+const stripeFixture = vi.hoisted(() => ({ retrieve: vi.fn(), create: vi.fn(), createCustomer: vi.fn(), update: vi.fn(), preview: vi.fn() }));
+vi.mock("stripe", async importOriginal => {
+  const { default: StripeSDK } = await importOriginal<typeof import("stripe")>();
+  return { default: class extends StripeSDK {
+    constructor(...args: ConstructorParameters<typeof StripeSDK>) {
+      super(...args);
+      this.subscriptions.retrieve = stripeFixture.retrieve;
+      this.subscriptions.create = stripeFixture.create;
+      this.subscriptions.update = stripeFixture.update;
+      this.invoices.createPreview = stripeFixture.preview;
+      this.customers.create = stripeFixture.createCustomer;
+    }
+  } };
+});
+
+import { POST as billing } from "@/app/api/billing/route";
+import { POST as stripeWebhook } from "@/app/api/billing/webhook/route";
+import { dailyWorkspaceReport } from "@/lib/workspace-reports";
+import { feedOptions } from "@/lib/feed-page";
 import { PATCH as rename } from "@/app/api/agents/[agentId]/name/route";
 import { readTimeline } from "@/lib/mcp-timeline";
 import { GET as getFeed } from "@/app/api/feed/route";
@@ -409,5 +429,197 @@ describe("automatic agent connection routes", () => {
     expect((await poll(unclaimed)).status).toBe(410);
     expect(await fixture.db.apiKey.count()).toBe(1);
     expect(await fixture.db.action.count()).toBe(1);
+  });
+});
+
+
+describe("hosted billing", () => {
+  const owner = "billing-fixture-owner";
+  const personal = "billing-fixture-personal";
+  const other = "billing-fixture-other";
+  const overflow = "billing-fixture-overflow";
+  const secret = "whsec_local_fixture";
+  const price = "price_local_fixture";
+
+  beforeEach(async () => {
+    vi.stubEnv("MONOLOGUE_BILLING_ENABLED", "1");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_disposable");
+    vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_disposable");
+    vi.stubEnv("STRIPE_AGENT_PRICE_ID", price);
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", secret);
+    stripeFixture.retrieve.mockReset();
+    stripeFixture.create.mockReset();
+    stripeFixture.createCustomer.mockReset();
+    stripeFixture.update.mockReset();
+    stripeFixture.preview.mockReset();
+    await fixture.db.user.deleteMany({ where: { id: owner } });
+    await fixture.db.user.create({ data: { id: owner, name: owner, email: `${owner}@example.test`, emailVerified: true } });
+    await fixture.db.workspace.createMany({ data: [
+      { id: personal, name: "Personal", ownerId: owner, personalOwnerId: owner, kind: "personal" },
+      { id: other, name: "Second", ownerId: owner, kind: "shared", createdAt: new Date("2026-01-02Z") },
+      { id: overflow, name: "Third", ownerId: owner, kind: "shared", createdAt: new Date("2026-01-03Z") },
+    ] });
+    fixture.context.mockResolvedValue({ user: { id: owner, email: `${owner}@example.test` }, workspace: { id: personal } });
+    fixture.canRead.mockImplementation(id => id === personal || id === other || id === overflow);
+  });
+
+  function billingRequest(action: Record<string, unknown>, requestOrigin = origin) {
+    return billing(new Request(`${origin}/api/billing`, {
+      method: "POST", headers: { Origin: requestOrigin, "Content-Type": "application/json" }, body: JSON.stringify(action),
+    }));
+  }
+
+  function webhook(type: string, object: object, valid = true) {
+    const sdk = new Stripe("sk_test_disposable");
+    const payload = JSON.stringify({ id: "evt_local_fixture", type, data: { object } });
+    const signature = sdk.webhooks.generateTestHeaderString({ payload, secret: valid ? secret : "whsec_wrong" });
+    return stripeWebhook(new Request(`${origin}/api/billing/webhook`, { method: "POST", headers: { "Stripe-Signature": signature }, body: payload }));
+  }
+
+  it("keeps reporting enabled while excluding locked rows, filter values, and summaries across read paths", async () => {
+    const keys = [];
+    for (const [index, workspaceId] of [personal, other, personal, personal, overflow].entries()) {
+      const key = await createWorkspaceAgentApiKey(workspaceId, `Billing fixture ${index}`, owner);
+      const credential = await fixture.db.apiKey.findUniqueOrThrow({ where: { id: key.id } });
+      await fixture.db.agent.update({ where: { id: credential.agentId! }, data: { feedEligibleAt: new Date(Date.UTC(2026, 0, index + 1)) } });
+      const response = await postAction(actionRequest("POST", key.key, { ...report, system: `Fixture system ${index}`, project: `Fixture project ${index}` }));
+      expect(response.status).toBe(201);
+      keys.push(key.key);
+    }
+    expect(await fixture.db.action.count({ where: { workspaceId: { in: [personal, other, overflow] } } })).toBe(5);
+    expect((await (await getActions(actionRequest("GET", keys[3]))).json()).actions.map((row: { system: string }) => row.system).sort())
+      .toEqual(["Fixture system 0", "Fixture system 2"]);
+    expect((await (await getActions(actionRequest("GET", keys[3], undefined, "?system=Fixture+system+3"))).json()).actions).toEqual([]);
+    expect((await (await getActions(actionRequest("GET", keys[4]))).json()).actions).toEqual([]);
+    expect((await readTimeline({ limit: 25 }, personal)).actions.map(row => row.system).sort())
+      .toEqual(["Fixture system 0", "Fixture system 2"]);
+    expect((await readTimeline({ limit: 25, system: "Fixture system 3" }, personal)).actions).toEqual([]);
+    expect((await (await getFeed(new Request(`${origin}/api/feed?workspaceId=${personal}`))).json()).actions).toHaveLength(2);
+    expect((await feedOptions(personal)).projects).toEqual(["Fixture project 0", "Fixture project 2"]);
+    expect((await dailyWorkspaceReport(personal)).completed).toBe(2);
+    await expect(createSharedWorkspace(owner, "Over the free limit")).rejects.toThrow(/your included workspaces/);
+
+    await fixture.db.billingAccount.create({ data: {
+      userId: owner, status: "active", quantity: 2, paidThrough: new Date(Date.now() + 60000),
+    } });
+    expect((await readTimeline({ limit: 25 }, personal)).actions).toHaveLength(3);
+    expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(1);
+    await expect(createSharedWorkspace(owner, "Paid workspace")).resolves.toMatchObject({ ownerId: owner });
+    await fixture.db.billingAccount.update({ where: { userId: owner }, data: { cancelAtPeriodEnd: true } });
+    expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(1);
+    await fixture.db.billingAccount.update({ where: { userId: owner }, data: { paidThrough: new Date(Date.now() - 1000) } });
+    expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(0);
+    expect(await fixture.db.action.count({ where: { workspaceId: overflow } })).toBe(1);
+  });
+
+  it("preserves prelaunch feeds, workspaces and unattributed history without charging for them", async () => {
+    await fixture.db.workspace.updateMany({ where: { ownerId: owner }, data: { billingLegacyAccess: true } });
+    const rows = [personal, other, personal, overflow, personal, personal].map((workspaceId, i) => ({
+      id: `legacy-billing-agent-${i}`, name: `Rollout agent ${i}`, workspaceId,
+      billingLegacyAccess: i < 4, feedEligibleAt: new Date(Date.UTC(2026, 0, i + 1)),
+    }));
+    await fixture.db.agent.createMany({ data: rows });
+    for (const row of rows) await fixture.db.action.create({ data: { ...report, externalId: null,
+      workspaceId: row.workspaceId, agentId: row.id, agentName: row.name, system: row.name,
+    } });
+    for (const [name, billingLegacyHistory] of [["Old unlinked report", true], ["New unlinked report", false]] as const) {
+      await fixture.db.action.create({ data: { ...report, externalId: null, workspaceId: overflow,
+        agentName: name, system: name, billingLegacyHistory,
+      } });
+    }
+    const active = async (workspaceId: string) => (await readTimeline({ limit: 25 }, workspaceId)).actions.map(row => row.system).sort();
+    expect(await active(personal)).toEqual(["Rollout agent 0", "Rollout agent 2"]);
+    expect(await active(overflow)).toEqual(["Old unlinked report", "Rollout agent 3"]);
+    expect(await (await billingRequest({ action: "refresh" })).json()).toMatchObject({ includedAgents: 4, includedWorkspaces: 3, quantity: 2 });
+    await expect(createSharedWorkspace(owner, "Future workspace")).rejects.toThrow(/your included workspaces/);
+    await fixture.db.billingAccount.create({ data: { userId: owner, status: "active", quantity: 2, paidThrough: new Date(Date.now() + 60000) } });
+    expect(await active(personal)).toHaveLength(4);
+    await fixture.db.billingAccount.update({ where: { userId: owner }, data: { status: "canceled" } });
+    expect(await active(personal)).toHaveLength(2);
+    expect(await active(overflow)).toHaveLength(2);
+  });
+
+  it("authorizes the reviewed amount for the owner and only projects paid Stripe state", async () => {
+    const checkoutId = "sub_local_fixture";
+    const customerId = "cus_local_fixture";
+    const invoice = { id: "in_fixture", status: "open", confirmation_secret: { client_secret: "pi_fixture_secret" } };
+    const subscription = {
+      id: checkoutId, customer: customerId, status: "incomplete", metadata: {} as Record<string, string>,
+      latest_invoice: invoice, cancel_at_period_end: false, default_payment_method: { card: { last4: "4242" } },
+      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 3600, quantity: 1,
+        price: { id: price, unit_amount: 200, currency: "usd", recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } } }] },
+    };
+    stripeFixture.createCustomer.mockResolvedValue({ id: customerId });
+    stripeFixture.create.mockImplementation(({ metadata }) => {
+      subscription.metadata = metadata;
+      return Promise.resolve(subscription);
+    });
+    stripeFixture.retrieve.mockImplementation(() => Promise.resolve(subscription));
+    expect((await billingRequest({ action: "subscribe", quantity: 1 }, "https://foreign.example")).status).toBe(403);
+    fixture.context.mockResolvedValueOnce(null);
+    expect((await billingRequest({ action: "subscribe", quantity: 1 })).status).toBe(401);
+    expect((await billingRequest({ action: "subscribe", quantity: 50 })).status).toBe(409);
+    expect(stripeFixture.create).not.toHaveBeenCalled();
+    const begin = await billingRequest({ action: "subscribe", quantity: 1 });
+    expect(begin.status).toBe(200);
+    expect(begin.headers.get("cache-control")).toContain("no-store");
+    expect(await begin.json()).toEqual({ clientSecret: "pi_fixture_secret" });
+    expect((await billingRequest({ action: "subscribe", quantity: 1 })).status).toBe(200);
+    expect(stripeFixture.create).toHaveBeenCalledTimes(1);
+    expect(await fixture.db.billingAccount.findUnique({ where: { userId: owner } })).toMatchObject({ status: "incomplete", quantity: 0 });
+    expect((await webhook("customer.subscription.updated", subscription, false)).status).toBe(400);
+    subscription.status = "active";
+    invoice.status = "paid";
+    expect((await webhook("customer.subscription.updated", subscription)).status).toBe(200);
+    expect((await webhook("customer.subscription.updated", { ...subscription, status: "incomplete" })).status).toBe(200);
+    expect(await fixture.db.billingAccount.findUnique({ where: { userId: owner } })).toMatchObject({ status: "active", quantity: 1, cardLast4: "4242" });
+    expect((await billingRequest({ action: "subscribe", quantity: 1 })).status).toBe(409);
+    expect(stripeFixture.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a fresh upgrade after the prior payment invoice was voided", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const item = { id: "si_retry_fixture", quantity: 1, current_period_start: now - 3600, current_period_end: now + 86400,
+      price: { id: price, unit_amount: 200, currency: "usd", recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } } };
+    const invoice = { id: "in_original", status: "paid", confirmation_secret: { client_secret: "pi_upgrade_fixture_secure" } };
+    const subscription = { id: "sub_retry_fixture", customer: "cus_retry_fixture", status: "active", metadata: {},
+      latest_invoice: invoice, pending_update: null as { expires_at: number } | null, cancel_at_period_end: false, items: { data: [item] } };
+    await fixture.db.billingAccount.create({ data: {
+      userId: owner, stripeCustomerId: subscription.customer, stripeSubscriptionId: subscription.id, status: "active",
+      quantity: 1, paidThrough: new Date(item.current_period_end * 1000),
+    } });
+    for (let i = 0; i < 5; i++) {
+      await fixture.db.agent.create({ data: { workspaceId: personal, name: `Upgrade fixture ${i}`, feedEligibleAt: new Date() } });
+    }
+    stripeFixture.retrieve.mockResolvedValue(subscription);
+    stripeFixture.preview.mockResolvedValue({ starting_balance: 0, lines: { data: [
+      { amount: 200, parent: { subscription_item_details: { proration: true } } },
+    ] } });
+    const seen = new Set<string>();
+    stripeFixture.update.mockImplementation((_id, _params, { idempotencyKey }) => {
+      if (seen.has(idempotencyKey)) throw new Stripe.errors.StripeIdempotencyError({ type: "idempotency_error", message: "Key already used by another upgrade attempt" });
+      seen.add(idempotencyKey);
+      if (seen.size === 1) {
+        invoice.id = "in_failed_upgrade";
+        invoice.status = "open";
+        subscription.pending_update = { expires_at: now + 3600 };
+      } else {
+        invoice.id = "in_retried_upgrade";
+        invoice.status = "paid";
+        item.quantity = 2;
+      }
+      return Promise.resolve(subscription);
+    });
+    const first = await billingRequest({ action: "upgrade", quantity: 2, at: now - 20, amount: 200 });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ pending: true });
+    expect((await fixture.db.billingAccount.findUniqueOrThrow({ where: { userId: owner } })).quantity).toBe(1);
+
+    subscription.pending_update = null;
+    invoice.status = "void";
+    const again = await billingRequest({ action: "upgrade", quantity: 2, at: now - 10, amount: 200 });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ clientSecret: null, pending: false });
+    expect((await fixture.db.billingAccount.findUniqueOrThrow({ where: { userId: owner } })).quantity).toBe(2);
   });
 });

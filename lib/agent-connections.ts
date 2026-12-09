@@ -1,3 +1,4 @@
+import { activateAgentFeed } from "./agent-feed-activation";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { requireWorkspaceAccess, workspaceAccess } from "./workspace-access";
@@ -119,6 +120,7 @@ export async function claimAgentConnection(id: string, deviceCode: string) {
       scopes: connection.approvedScopes,
     });
     const key = await transaction.apiKey.create({ data: prepared.data });
+    if (key.scopes.split(/\s+/).includes("actions:write")) await activateAgentFeed(transaction, connection.workspaceId, agent.id);
     return {
       status: "connected" as const,
       key: prepared.key,

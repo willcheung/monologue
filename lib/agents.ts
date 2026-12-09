@@ -1,4 +1,5 @@
 import "server-only";
+import { workspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { listWorkspaces } from "./workspace-service";
 
@@ -90,6 +91,8 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
       { connectedByUserId: null, workspace: { kind: "personal", personalOwnerId: userId } },
     ] }),
   };
+  const access = new Map(await Promise.all(workspaceIds.map(async id => [id, await workspaceFeedAccess(id)] as const)));
+  const visibleActions = { OR: [...access.values()].map(item => item.where) };
   const [agents, systems, connectedBots] = await Promise.all([
     db.agent.findMany({
       where,
@@ -104,20 +107,21 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
         connectedByUserId: true,
         connectedByUser: { select: { name: true } },
         createdAt: true,
-        _count: { select: { actions: true } },
-        actions: { select: { occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 1 },
+        feedEligibleAt: true,
+        _count: { select: { actions: { where: visibleActions } } },
+        actions: { where: visibleActions, select: { occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 1 },
         apiKeys: { where: { revokedAt: null }, select: { id: true }, take: 1 },
       },
       orderBy: [{ createdAt: "asc" }],
     }),
     db.action.groupBy({
-      where: { workspaceId: { in: workspaceIds }, agentId: { not: null }, ...(userId && { agent: where }) },
+      where: { ...visibleActions, agentId: { not: null }, ...(userId && { agent: where }) },
       by: ["agentId", "system"],
       _count: { _all:true },
     }),
     db.action.groupBy({
       by: ["agentId"],
-      where: { workspaceId: { in: workspaceIds }, agent: { ...where, grokBotIdentity: { not: null } }, reportedByKey: { revokedAt: null } },
+      where: { ...visibleActions, agent: { ...where, grokBotIdentity: { not: null } }, reportedByKey: { revokedAt: null } },
     }),
   ]);
 
@@ -140,6 +144,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
     connectedByUserId: agent.connectedByUserId,
     connectedByName: agent.connectedByUser?.name ?? null,
     description: agent.description,
+    feedAccess: access.get(agent.workspaceId)?.accessFor(agent.id, agent.feedEligibleAt !== null),
     actionCount: agent._count.actions,
     lastActive: agent.actions[0]?.occurredAt ?? null,
     systems: (systemsByAgent.get(agent.id) ?? []).map((system) => system.name),
@@ -171,8 +176,9 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
   });
   if (!agent) return null;
 
+  const access = await workspaceFeedAccess(workspaceId);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const where = { workspaceId, agentId };
+  const where = { AND: [access.where, { agentId }] };
   const [totalActions, actionsLastSevenDays, firstAction, lastAction, systemGroups, categoryGroups, verbGroups, recentActions, botConnection] = await Promise.all([
     db.action.count({ where }),
     db.action.count({ where: { ...where, occurredAt: { gte: sevenDaysAgo } } }),
