@@ -183,6 +183,26 @@ Each run covers the last 7 days, the previous 7 days, and all time. A week is 16
 | Weekly active reporting workspaces | `Action.createdAt` | Workspaces with at least one stored report in the window. The last-7-days value is the north star. All time means a workspace has ever reported. |
 | Median signup to first report | `user`, `Workspace`, `Action` | For users created in the window, the median time from `user.createdAt` to the earlier of their personal workspace’s first report (`Workspace.personalOwnerId`) and their first attributed report (`Action.reportedByUserId`). The ratio is how many of those signups have reported. |
 
+### Signups by source
+
+The same report groups signups, workspaces that connected an agent, and workspaces with a first report by first-touch source. Each group uses the windows above, and each table adds up to the matching metric.
+
+The source is saved on the user at sign-up. A first-party cookie, `monologue-source`, remembers the first document visit for 30 days. It records source, medium, campaign, and the referrer host. It does not store the referrer path or query, and it does not call a third-party tracker. Vercel Web Analytics is unchanged and still drops query strings.
+
+Tag a link with `ref` or `utm_` parameters:
+
+```text
+https://www.monologue.events/?ref=reddit
+https://www.monologue.events/?ref=x
+https://www.monologue.events/?ref=hn
+https://www.monologue.events/?ref=producthunt
+https://www.monologue.events/?utm_source=reddit&utm_medium=comment&utm_campaign=launch
+```
+
+`utm_source` wins over `ref`. `x`, `twitter`, and visits from `x.com`, `twitter.com`, or `t.co` are stored as `x`. `hn`, `hackernews`, and `news.ycombinator.com` are `hackernews`. `reddit.com` is `reddit`. `producthunt.com` is `producthunt`. Any other external referrer is stored as its host. A visit with no campaign and no external referrer is `direct`. A sign-up with no captured visit, including every account created before this migration, is `unknown`.
+
+The cookie is HTTP-only, `SameSite=Lax`, and limited to the site host, so it is still sent when Google returns to the sign-in callback. A later campaign does not replace the first visit. Apply the additive migration before running the report against a database that predates these columns. Connection and first-report rows use the personal owner's source, or the workspace owner's source when the workspace has no personal owner.
+
 ## API
 
 The hosted OAuth MCP endpoint is `/mcp`; it does not accept REST API keys. Its two tools use the same action data and workspace permissions. `read_timeline` defaults to 25 results (maximum 100), supports filters and cursor pagination, and excludes raw metadata and credential identifiers. OAuth tokens cannot authenticate to REST. See [MCP setup and rollout](docs/MCP_PLAN.md) for scopes, configuration and migration requirements.

@@ -3,6 +3,8 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { db } from "./db";
 import { ensurePersonalWorkspace } from "./workspace-service";
 import { isCloudMode, requireCloudEnvironment } from "./runtime";
+import { cookieHeaderFromAuthContext } from "./signup-attribution";
+import { rememberSignupSource } from "./record-signup-attribution";
 
 requireCloudEnvironment();
 
@@ -46,9 +48,10 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async (user) => {
+        after: async (user, context) => {
           if (!isCloudMode()) return;
           await ensurePersonalWorkspace(user.id);
+          await rememberSignupSource(user.id, cookieHeaderFromAuthContext(context));
         },
       },
     },

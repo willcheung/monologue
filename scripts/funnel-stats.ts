@@ -13,7 +13,7 @@ import {
 
 const usage = `Usage: npm run stats:funnel -- [--json]
 
-Print signup, connection, first-report, and weekly active reporting counts.
+Print signup, connection, first-report, and weekly active reporting counts, plus a first-touch source breakdown.
 Reads the database the app already uses. SELECT only. Add --json for JSON.`;
 
 function loadEnvFile(file: string) {
