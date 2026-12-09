@@ -5,6 +5,7 @@ import { AgentConnections, type AgentConnectionRecord } from "@/components/agent
 import { Header } from "@/components/header";
 import { canRenameAgent, listAgentSummaries } from "@/lib/agents";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { ApiKeyAside } from "@/components/api-key-aside";
 import { manageableApiKeysWhere } from "@/lib/api-keys";
 import { db } from "@/lib/db";
 import { getSetupContext } from "@/lib/setup-context";
@@ -64,7 +65,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             {agentConnections && <AgentConnections connections={agentConnections} workspaceId={workspaceId} />}
           </AgentCard>;
         })}</div></section>
-        : <section className="crew-empty"><h2>Your crew is waiting.</h2><p>No agents in this workspace yet. Connect one to start its track record.</p>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}</section>}
+        : <section className="crew-empty"><h2>Your crew is waiting.</h2><p>{setup?.mcpAvailable ? "No agents in this workspace yet. Connect over MCP to start a track record." : "No agents in this workspace yet. Connect one to start its track record."}</p>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}{setup?.mcpAvailable && <ApiKeyAside />}</section>}
       {unlinkedConnections.length > 0 && <AgentConnections key={workspaceId} connections={unlinkedConnections} workspaceId={workspaceId} unlinked />}
     </main>
   </>;

@@ -4,6 +4,7 @@ import { ScrollingFeed } from "@/components/scrolling-feed";
 import { Filters } from "@/components/filters";
 import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { ApiKeyAside } from "@/components/api-key-aside";
 import { FeedWaiting } from "@/components/feed-waiting";
 import { listReportingConnections } from "@/lib/feed-readiness";
 import { apiKeyOnlyConnection } from "@/lib/reporting-connections";
@@ -54,7 +55,9 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
         : <div className="empty">
           <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
+          {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
           {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
+          {setup?.mcpAvailable && <ApiKeyAside />}
         </div>}</section>}
     </main>
     {detail && <ActionDetail action={withAgentName(detail)} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}

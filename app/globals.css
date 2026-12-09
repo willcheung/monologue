@@ -60,6 +60,11 @@ footer { border-top:1px solid var(--line); width:min(1060px,calc(100% - 40px)); 
 .key-manager>.install-config>p { font-size:14px; line-height:1.6; }
 .api-key-fallback>summary { cursor:pointer; min-height:44px; align-content:center; font-size:14px; font-weight:650; }
 .api-key-fallback>p { color:var(--muted); font-size:13px; line-height:1.6; }
+.api-key-aside { margin:18px 0 0; color:var(--muted); font-size:13px; line-height:1.55; }
+.steps-section .api-key-aside { text-align:center; }
+.api-key-aside a, .empty .api-key-aside a, .crew-empty .api-key-aside a { display:inline; margin:0; padding:0; border-radius:0; background:none; color:var(--muted); font-size:inherit; font-weight:650; text-decoration:underline; text-underline-offset:2px; }
+.dev-docs-advanced { padding-top:22px; }
+.dev-docs-advanced>summary { margin-bottom:12px; }
 .steps-illustration { width:min(780px,100%); margin:0 auto 32px; }
 .steps-illustration img { display:block; width:100%; height:auto; }
 .steps-illustration .steps-illustration-mobile { display:none; }

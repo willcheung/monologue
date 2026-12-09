@@ -204,8 +204,8 @@ public CI artifacts. Keep account-specific QA evidence under ignored `private/`.
 | Codex | Prompt contract and installed CLI configuration lane | Fresh-session reporting and interactive copied-prompt/native OAuth lanes implemented with trace and database assertions. |
 | Grok Build (formerly Cursor) | Prompt/config guidance contract | Dedicated editor profile plus UI checks; only add a CLI adapter after confirming equivalent MCP/skill support. |
 | Hermes | Prompt/profile guidance contract | Add a native adapter for a supported installed version; test the actual profile/gateway that executes tasks. |
-| OpenClaw | Prompt/runtime guidance contract | Add an adapter for the selected agent/runtime; verify skill allowlists and avoid sharing operator credentials. |
-| Muse | Prompt and supported-fallback guidance contract | Guided UI check until a suitable supported automation interface is established. |
+| OpenClaw | MCP-first prompt and runtime guidance; API key only when that runtime has no MCP | Add an adapter for the selected agent/runtime; verify skill allowlists and avoid sharing operator credentials. |
+| Muse | MCP-first prompt, with an API-key fallback when Muse has no connector | Guided UI check until a suitable supported automation interface is established. |
 
 The protocol lane is shared server coverage, **not six native-client passes**.
 Claude and ChatGPT marketplace connectors remain outside the visible chooser.

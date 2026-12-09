@@ -36,7 +36,7 @@ test("manages each agent’s connections from the roster and keeps setup separat
   await expect(page).toHaveURL(`/settings/keys?workspaceId=${workspaceId}`);
   await expect(main.getByRole("heading", { name: "Add an agent." })).toBeVisible();
   await expect(main.getByRole("button", { name: "Revoke" })).toHaveCount(0);
-  await main.getByText("Connect an agent with an API key").click();
+  await main.getByText("Advanced: API key").click();
   const name = `Browser agent ${testInfo.project.name}`;
   await main.getByRole("textbox", { name: "Agent name" }).fill(name);
   await main.getByRole("button", { name: "Create API key" }).click();

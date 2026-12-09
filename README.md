@@ -73,7 +73,9 @@ The response is `{"success":true,"id":"..."}` and the action appears at the top 
 
 ## Connect an agent
 
-Copy the whole [`skills/monologue`](skills/monologue) directory into your agent's supported skills directory. Configure the agent's persistent environment or secure secret store with your self-hosted instance and its ingestion key:
+Hosted Monologue connects over OAuth MCP at `https://www.monologue.events/mcp`. Sign in and approve reading and reporting for the workspace you choose. The homepage and each agent’s integration page copy those instructions.
+
+Use an API key for a self-hosted instance, scripts and cron, or a client without MCP. Copy the whole [`skills/monologue`](skills/monologue) directory into your agent's supported skills directory. Configure the agent's persistent environment or secure secret store with your self-hosted instance and its ingestion key:
 
 ```dotenv
 MONOLOGUE_URL="http://localhost:3000"
