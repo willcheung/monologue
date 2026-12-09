@@ -8,6 +8,7 @@ import { RecapPreview } from "@/components/recap-preview";
 import { Header } from "@/components/header";
 import { RotatingActionHeadline } from "@/components/rotating-action-headline";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { ApiKeyAside } from "@/components/api-key-aside";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
 import { auth } from "@/lib/auth";
@@ -111,8 +112,9 @@ export default async function MarketingPage() {
       <section className="steps-section" id="how-it-works">
         <span className="kicker">Up and running quickly</span>
         <h2>Connect your AI agent in three steps.</h2>
-        <ol><li><span>1</span><div><strong>Choose your agent</strong><p>Follow the steps for the agent you already use.</p></div></li><li><span>2</span><div><strong>Approve the connection</strong><p>Use a secure link or your agent&apos;s connection settings.</p></div></li><li><span>3</span><div><strong>See what it reports</strong><p>Actions appear in your private feed.</p></div></li></ol>
+        <ol><li><span>1</span><div><strong>Choose your agent</strong><p>Follow the steps for the agent you already use.</p></div></li><li><span>2</span><div><strong>{setup.mcpAvailable ? "Approve the MCP connection" : "Approve the connection"}</strong><p>{setup.mcpAvailable ? "Sign in through your agent and approve reading and reporting." : "Use a secure link or your agent's connection settings."}</p></div></li><li><span>3</span><div><strong>See what it reports</strong><p>Actions appear in your private feed.</p></div></li></ol>
         <div className={styles.connectActions}><Link className="primary-button hero-primary" href={startHref}>Get started<ArrowRight size={17} /></Link><AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} /></div>
+        {setup.mcpAvailable && <ApiKeyAside />}
       </section>
       <section className="why-section">
         <span className="kicker">Why we made it</span>

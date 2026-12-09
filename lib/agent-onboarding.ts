@@ -37,7 +37,7 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
   }
   const portableInstall = getIntegration(id)?.commands[0];
   const install = portableInstall && ["claude-code", "codex"].includes(id) ? `${portableInstall} --global --yes` : portableInstall;
-  let native = "Use this agent's documented native connection settings. If it cannot configure itself, give me one exact next step.";
+  let native = "Connect with OAuth MCP using this agent's documented connection settings. Reuse a connection to this instance. If this client has no MCP support, use the secure API-key approval flow from the canonical guide and keep keys out of chat.";
   let commands: string[] = [];
   if (endpoint) {
     switch (id) {
@@ -87,10 +87,10 @@ export function agentSetup(id: AgentId, options: SetupOptions) {
     "Finish with a short setup result: instructions available, connection status, granted permissions and any remaining step. After my next authorized external action, report its actual outcome and return the real event ID. Research, drafts, local development and Monologue tool calls stay out.",
   ].filter(Boolean).join("\n\n");
   return { id, name, prompt, commands,
-    note: id === "openclaw" ? "Use the agent profile that will run your tasks. Setup in another profile may not reach it." :
+    note: id === "openclaw" ? "Connect over MCP. Use the agent profile that will run your tasks. Setup in another profile may not reach it. If that runtime has no MCP, use an API key." :
       id === "hermes" ? "Use your active Hermes profile. A remote gateway may need its own browser sign-in step." :
       grokBot ? "Connect once for this workspace. Each Bot gets its own profile after its first report. Check that each Bot has the Monologue reporting skill." :
-      id === "muse" ? "Muse’s available connection tools can vary. The instructions ask it to use a supported connection and explain any step you need to complete." :
+      id === "muse" ? "Connect over MCP when Muse offers a connector. If it cannot, use an API key. Monologue does not give Muse access to your email or shopping accounts." :
       id === "other" ? "Your agent needs supported tools and a secure place to keep its connection. It should explain any missing capability." :
       "Already connected? Your agent should reuse its connection and check the reporting instructions.",
   };

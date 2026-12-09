@@ -5,7 +5,10 @@ describe("workspace-specific setup", () => {
   it("keeps a preview setup on its own instance and requires explicit destination approval", () => {
     const prompt = workspaceSetupPrompt({ origin: "http://localhost:3100", workspace: { id: "fixture-team", name: "Studio team" }, mcpEnabled: true });
     expect(prompt).toContain("http://localhost:3100/agent-setup");
-    expect(prompt).toContain("http://localhost:3100/mcp");
+    expect(prompt).toContain("Connect with OAuth MCP at http://localhost:3100/mcp");
+    expect(prompt).toContain("self-hosted instance, scripts and cron, or a client without MCP");
+    expect(prompt).toContain("If MCP is unavailable, use this instance's approval-link flow");
+    expect(prompt.indexOf("Connect with OAuth MCP")).toBeLessThan(prompt.indexOf("manual-key fallback"));
     expect(prompt).toContain('"Studio team" (ID: "fixture-team")');
     expect(prompt).not.toContain("monologue.events");
     expect(prompt).toContain("stop and ask rather than choosing another");

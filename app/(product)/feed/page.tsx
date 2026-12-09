@@ -4,6 +4,7 @@ import { ScrollingFeed } from "@/components/scrolling-feed";
 import { Filters } from "@/components/filters";
 import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
+import { ApiKeyAside } from "@/components/api-key-aside";
 import { getSetupContext } from "@/lib/setup-context";
 import { feedFilterKeys, feedFilters, listFeedPage } from "@/lib/feed-page";
 import { actionAgent, withAgentName } from "@/lib/agent-names";
@@ -46,7 +47,9 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
       <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
       {page.actions.length === 0 && <section className="feed" aria-label="Agent actions"><div className="empty">
         <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
+        {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
         {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
+        {setup?.mcpAvailable && <ApiKeyAside />}
       </div></section>}
     </main>
     {detail && <ActionDetail action={withAgentName(detail)} closeHref={queryString ? `/feed?${queryString}` : "/feed"} />}

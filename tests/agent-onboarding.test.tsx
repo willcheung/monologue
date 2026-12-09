@@ -60,6 +60,17 @@ describe("client-specific onboarding", () => {
     expect(html).toContain('aria-label="Connect Grok Bot"');
     expect(html).toContain("/agents/grok-bot.png");
   });
+  it("defaults Muse and OpenClaw to MCP and keeps an API key for clients without it", () => {
+    const muse = agentSetup("muse", { instanceUrl, mcpUrl });
+    expect(muse.prompt).toContain("Connect with OAuth MCP using this agent's documented connection settings");
+    expect(muse.prompt).toContain("If this client has no MCP support, use the secure API-key approval flow");
+    expect(muse.prompt).toContain(mcpUrl);
+    expect(muse.note).toContain("Connect over MCP when Muse offers a connector");
+    const openclaw = agentSetup("openclaw", { instanceUrl, mcpUrl });
+    expect(openclaw.commands.join("\n")).toContain("openclaw mcp login monologue");
+    expect(openclaw.note).toContain("Connect over MCP");
+    expect(openclaw.note).toContain("If that runtime has no MCP, use an API key");
+  });
   it("explains the Grok Bot HTTPS requirement without exposing a local MCP endpoint", () => {
     const local = "http://localhost:3000";
     const setup = agentSetup("grok-bot", { instanceUrl: local, mcpUrl: `${local}/mcp` });
@@ -93,12 +104,12 @@ describe("client-specific onboarding", () => {
     expect(html).not.toContain("Copy setup prompt");
     expect(html).not.toContain("Connected successfully");
     expect(html).toContain("Copy setup instructions");
-    expect(html).toContain("For Claude Code");
+    expect(html).toContain("Connect over MCP for Claude Code");
     expect(html).toContain(`${instanceUrl}/agent-setup/SKILL.md`);
   });
   it("selects the matching guide and explains persistence without a fake ready state", () => {
     const html = renderToStaticMarkup(<AgentSetupChooser instanceUrl={instanceUrl} mcpUrl={mcpUrl} initialAgent="openclaw" />);
-    expect(html).toContain("For OpenClaw");
+    expect(html).toContain("Connect over MCP for OpenClaw");
     expect(html).toContain("Use the agent profile");
     expect(html).toContain("Confirm it’s ready");
     expect(html).not.toContain("Connected successfully");

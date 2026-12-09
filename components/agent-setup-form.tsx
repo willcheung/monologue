@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AgentSetupChooser } from "@/components/agent-setup-chooser";
+import { API_KEY_ADVANCED_LABEL, API_KEY_WHEN } from "@/lib/setup-prompt";
 
 export function AgentSetupForm({ workspaceId, setupPrompt, instanceUrl = "https://www.monologue.events", mcpUrl }: { workspaceId?: string; setupPrompt?: string; instanceUrl?: string; mcpUrl?: string }) {
   const [name, setName] = useState("My first agent");
@@ -39,8 +40,8 @@ export function AgentSetupForm({ workspaceId, setupPrompt, instanceUrl = "https:
   return <div className="key-manager">
     <AgentSetupChooser instanceUrl={instanceUrl} mcpUrl={mcpUrl} basePrompt={setupPrompt} />
     <details className="api-key-fallback">
-    <summary>Connect an agent with an API key</summary>
-    <p>Use this if your agent needs an API connection. Save the key in its secure credentials screen, never in chat.</p>
+    <summary>{API_KEY_ADVANCED_LABEL}</summary>
+    <p>{API_KEY_WHEN} Save the key in its secure credentials screen, never in chat.</p>
     <form className="key-form" onSubmit={createKey}>
       <label>Agent name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required /></label>
       <button type="submit" disabled={busy}>{busy ? "Working…" : "Create API key"}</button>

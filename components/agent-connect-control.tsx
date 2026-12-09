@@ -41,6 +41,6 @@ export function AgentConnectControl({ instanceUrl, mcpUrl, basePrompt, initialAg
         </div>
       </details>
     </div>
-    <p className="agent-connect-hint" id={hintId}>For {setup.name === "Another agent" ? "your agent" : setup.name}. Paste into your agent to begin.</p>
+    <p className="agent-connect-hint" id={hintId}>{mcpUrl ? "Connect over MCP for " : "For "}{setup.name === "Another agent" ? "your agent" : setup.name}. Paste into your agent to begin.</p>
   </div>;
 }

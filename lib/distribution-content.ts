@@ -17,10 +17,10 @@ export const INTEGRATIONS = [
     commands: [],
   },
   {
-    slug: "muse", name: "Muse", method: "Guided connection",
+    slug: "muse", name: "Muse", method: "MCP and reporting skill",
     description: "Keep a record of emails sent, meetings changed, and purchases made by Muse.",
     example: "Sent the counteroffer to the dealer.",
-    note: "Paste the prompt into Muse. If it offers a secure connector instead of an approval link, use the API key fallback below. Monologue does not give Muse access to your email or shopping accounts.",
+    note: "Paste the prompt into Muse and connect over MCP when it offers a connector. If Muse has no MCP connector, use an API key for a self-hosted instance, scripts and cron, or a client without MCP. Monologue does not give Muse access to your email or shopping accounts.",
     commands: [],
   },
   {
@@ -31,10 +31,10 @@ export const INTEGRATIONS = [
     commands: ["npx skills add willcheung/monologue --skill monologue --agent claude-code"],
   },
   {
-    slug: "openclaw", name: "OpenClaw", method: "Reporting skill and supported connection",
+    slug: "openclaw", name: "OpenClaw", method: "MCP and reporting skill",
     description: "Keep a record of the messages, bookings, and other changes your OpenClaw agent reports.",
     example: "Booked the appointment and received a confirmation.",
-    note: "Paste the prompt into your agent, or use the Skills CLI below. Confirm the skill is discoverable in any worker or scheduled agent run that needs it. A ClawHub listing is a separate publication step, not required for this setup.",
+    note: "Connect over MCP in the profile that will run your tasks, or install the portable skill below. If that runtime has no MCP, use an API key. Confirm the skill is discoverable in any worker or scheduled agent run that needs it. A ClawHub listing is a separate publication step, not required for this setup.",
     commands: ["npx skills add willcheung/monologue --skill monologue --agent openclaw"],
   },
   {

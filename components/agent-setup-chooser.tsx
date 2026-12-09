@@ -15,7 +15,7 @@ export function AgentSetupChooser({ instanceUrl, mcpUrl, initialAgent = "claude-
     {setup ? <section key={setup.id} className="agent-selected-setup" aria-label={`Connect ${setup.name}`}>
       {!setup.unavailable && <ol className="agent-setup-steps">
         <li><b aria-hidden="true">1</b><div><strong>Paste into {setup.name === "Another agent" ? "your agent" : setup.name}</strong><p>Your agent will handle the setup steps it supports.</p></div></li>
-        <li><b aria-hidden="true">2</b><div><strong>{mcpUrl ? "Approve the connection" : "Use your secure connection"}</strong><p>{mcpUrl ? "Choose your Monologue feed when sign-in opens. You approve reading and reporting in that feed." : "Your agent should reuse configured credentials or guide you through secure setup. Keep keys out of chat."}</p></div></li>
+        <li><b aria-hidden="true">2</b><div><strong>{mcpUrl ? "Approve the MCP connection" : "Use your secure connection"}</strong><p>{mcpUrl ? "Sign in when your agent opens the connection and choose your Monologue feed. You approve reading and reporting in that feed." : "Your agent should reuse configured credentials or guide you through secure setup. Keep keys out of chat."}</p></div></li>
         <li><b aria-hidden="true">3</b><div><strong>Confirm it’s ready</strong><p>Ask your agent to check its connection and reporting instructions. It may need one restart.</p></div></li>
       </ol>}
       <p className="agent-setup-note">{setup.note}</p>

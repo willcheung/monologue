@@ -31,6 +31,19 @@ describe("distribution pages", () => {
     expect(robots().sitemap).toBe(`${PUBLIC_SITE_URL}/sitemap.xml`);
   });
 
+  it("leads every listed client with MCP and keeps an API key as the fallback", () => {
+    for (const integration of INTEGRATIONS) expect(integration.method).toMatch(/^MCP/);
+    const muse = INTEGRATIONS.find(item => item.slug === "muse");
+    const openclaw = INTEGRATIONS.find(item => item.slug === "openclaw");
+    const museNote = muse && "note" in muse ? muse.note : "";
+    const openclawNote = openclaw && "note" in openclaw ? openclaw.note : "";
+    expect(museNote).toContain("connect over MCP");
+    expect(museNote).toContain("use an API key");
+    expect(museNote).not.toContain("use the API key fallback");
+    expect(openclawNote).toContain("Connect over MCP");
+    expect(openclawNote).toContain("use an API key");
+  });
+
   it("keeps starter prompts tied to the canonical setup and approval boundary", () => {
     for (const starter of AGENT_STARTERS) {
       expect(starter.prompt).toContain(SETUP_PROMPT);
