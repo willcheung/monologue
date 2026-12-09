@@ -92,6 +92,7 @@ export async function claimAgentConnection(id: string, deviceCode: string) {
         name: connection.agentName,
         connectedByUserId: connection.approvedByUserId,
         grokBotIdentity: null,
+        deletedAt: null,
         OR: connection.platform ? [{ platform: connection.platform }, { platform: null }] : [{ platform: null }],
       },
       orderBy: { createdAt: "asc" },

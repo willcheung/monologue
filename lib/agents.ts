@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { workspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { listWorkspaces } from "./workspace-service";
@@ -12,6 +13,48 @@ export function canRenameAgent(workspace: { id: string; kind: string; personalOw
   return Boolean(userId && (connectedBy === userId || (connectedBy === null && workspace.kind === "personal" && workspace.personalOwnerId === userId)));
 }
 
+export function canDeleteAgent(workspace: { id: string; ownerId: string | null }, connectedBy: string | null, userId: string | null) {
+  if (!isCloudMode()) return workspace.id === LOCAL_WORKSPACE_ID && process.env.MONOLOGUE_DEMO_MODE !== "1";
+  return Boolean(userId && (workspace.ownerId === userId || connectedBy === userId));
+}
+
+export async function deleteAgent(workspaceId: string, agentId: string, userId: string | null) {
+  await db.$transaction(async tx => {
+    if (isCloudMode()) {
+      if (!userId) throw new WorkspaceError("Sign in to delete an agent.", 401);
+      await requireWorkspaceAccess(tx, workspaceId, userId);
+    }
+    const agent = await tx.agent.findFirst({
+      where: { id: agentId, workspaceId },
+      select: {
+        name: true, platform: true, connectedByUserId: true, grokBotIdentity: true, feedEligibleAt: true, deletedAt: true,
+        workspace: { select: { id: true, ownerId: true } },
+      },
+    });
+    if (!agent) throw new WorkspaceError("Agent not found.", 404);
+    if (!canDeleteAgent(agent.workspace, agent.connectedByUserId, userId)) throw new WorkspaceError("You cannot delete this agent.", 403);
+    if (agent.deletedAt) return;
+
+    const feed = await workspaceFeedAccess(workspaceId, tx);
+    const access = feed.accessFor(agentId, agent.feedEligibleAt !== null) ?? "included";
+    const deletedAt = new Date();
+    await tx.agent.update({
+      where: { id: agentId, workspaceId },
+      data: { deletedAt, deletedFeedAccess: access === "included" || access === "paid" ? access : null },
+    });
+    await tx.apiKey.updateMany({
+      where: { workspaceId, agentId, revokedAt: null },
+      data: { revokedAt: deletedAt },
+    });
+    if (!agent.grokBotIdentity && agent.connectedByUserId) {
+      await tx.agentConnection.updateMany({
+        where: { workspaceId, approvedByUserId: agent.connectedByUserId, agentName: agent.name, platform: agent.platform, status: "approved" },
+        data: { status: "revoked" },
+      });
+    }
+  });
+}
+
 export async function renameAgent(workspaceId: string, agentId: string, userId: string | null, name: string, previousName: string) {
   return db.$transaction(async tx => {
     if (isCloudMode()) {
@@ -19,7 +62,7 @@ export async function renameAgent(workspaceId: string, agentId: string, userId: 
       await requireWorkspaceAccess(tx, workspaceId, userId);
     }
     const agent = await tx.agent.findFirst({
-      where: { id: agentId, workspaceId },
+      where: { id: agentId, workspaceId, deletedAt: null },
       select: { name: true, displayName: true, connectedByUserId: true, workspace: { select: { id: true, kind: true, personalOwnerId: true } } },
     });
     if (!agent || !canRenameAgent(agent.workspace, agent.connectedByUserId, userId)) throw new WorkspaceError("You cannot rename this agent.", 403);
@@ -43,22 +86,27 @@ export async function ensureReportingAgent({
   agentName: string;
   keyId?: string | null;
   createdByUserId?: string | null;
-}) {
+}, database: Pick<Prisma.TransactionClient, "agent" | "apiKey"> = db) {
   if (agentId) {
-    const existing = await db.agent.findFirst({ where: { id: agentId, workspaceId } });
-    if (existing) return existing;
+    const existing = await database.agent.findFirst({ where: { id: agentId, workspaceId, deletedAt: null } });
+    if (!existing) throw new WorkspaceError("This agent was deleted.", 410);
+    return existing;
   }
 
   const normalizedName = agentName.trim() || "My agent";
-  const existing = await db.agent.findFirst({
-    where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null, grokBotIdentity: null },
+  const identity = { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null, grokBotIdentity: null };
+  const existing = await database.agent.findFirst({
+    where: { ...identity, deletedAt: null },
     orderBy: { createdAt: "asc" },
   });
-  const agent = existing ?? await db.agent.create({ data: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId } });
+  if (!existing && !keyId && await database.agent.findFirst({ where: { ...identity, deletedAt: { not: null } }, select: { id: true } })) {
+    throw new WorkspaceError("This agent was deleted.", 410);
+  }
+  const agent = existing ?? await database.agent.create({ data: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId } });
 
   if (keyId) {
-    await db.apiKey.updateMany({
-      where: { id: keyId, workspaceId, agentId: null },
+    await database.apiKey.updateMany({
+      where: { id: keyId, workspaceId, agentId: null, revokedAt: null },
       data: { agentId: agent.id },
     });
   }
@@ -77,7 +125,7 @@ export async function listMyAgentSummaries(userId: string) {
 export async function getAccessibleAgentWorkspaceId(userId: string, agentId: string) {
   const workspaces = await listWorkspaces(userId);
   const agent = await db.agent.findFirst({
-    where: { id: agentId, workspaceId: { in: workspaces.map(workspace => workspace.id) } },
+    where: { id: agentId, deletedAt: null, workspaceId: { in: workspaces.map(workspace => workspace.id) } },
     select: { workspaceId: true },
   });
   return agent?.workspaceId ?? null;
@@ -86,6 +134,7 @@ export async function getAccessibleAgentWorkspaceId(userId: string, agentId: str
 async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: string) {
   const where = {
     workspaceId: { in: workspaceIds },
+    deletedAt: null,
     ...(userId && { OR: [
       { connectedByUserId: userId },
       { connectedByUserId: null, workspace: { kind: "personal", personalOwnerId: userId } },
@@ -161,7 +210,7 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
 
 export async function getAgentProfile(workspaceId: string, agentId: string) {
   const agent = await db.agent.findFirst({
-    where: { id: agentId, workspaceId },
+    where: { id: agentId, workspaceId, deletedAt: null },
     select: {
       id: true,
       name: true,

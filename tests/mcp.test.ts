@@ -27,7 +27,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprot
 import { removeWorkspaceMember } from "@/lib/workspace-service";
 import { newUserLandingPath } from "@/lib/redirects";
 import { authenticateApiRequest } from "@/lib/api-keys";
-import { getAgentProfile, listAgentSummaries, renameAgent } from "@/lib/agents";
+import { deleteAgent, getAgentProfile, listAgentSummaries, renameAgent } from "@/lib/agents";
 
 const verifier = "test-verifier-that-is-at-least-forty-three-characters-long";
 let directory: string;
@@ -221,6 +221,21 @@ describe("Grok Bot profile attribution", () => {
     const grantResult = await grant(workspaceId, userId, "none", scope, "Cursor", callback);
     return (await exchangeOAuthToken(grantResult.form)).access_token;
   }
+
+  it("stops reports from a deleted Bot while preserving its history and the shared connection", async () => {
+    const token = await connectedCursor();
+    const removedTrace = trace("f".repeat(64));
+    const remainingTrace = trace("e".repeat(64));
+    const before = reportActionOutputSchema.parse((await report(token, "deleted-bot-before", removedTrace, "Delete fixture")).structuredContent);
+    const action = await fixture.db.action.findUniqueOrThrow({ where: { id: before.id } });
+    const agentId = action.agentId!;
+    await deleteAgent(sharedWorkspace, agentId, "u1");
+    expect(await getAgentProfile(sharedWorkspace, agentId)).toBeNull();
+    expect(await report(token, "deleted-bot-retry", removedTrace, "Renamed fixture")).toMatchObject({ isError: true });
+    expect((await report(token, "unrelated-bot-new-report", remainingTrace, "Keep fixture")).structuredContent).toMatchObject({ success: true });
+    const timeline = await (await rpc(token, "tools/call", { name: "read_timeline", arguments: { agentId } })).json();
+    expect(timeline.result.structuredContent.actions).toEqual([expect.objectContaining({ id: before.id })]);
+  });
 
   it("uses one OAuth grant for separate Bots and keeps retries and labels tied to the same Bot", async () => {
     const token = await connectedCursor();

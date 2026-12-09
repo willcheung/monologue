@@ -71,6 +71,8 @@ test("members can see their own connections and cannot revoke a teammate’s con
   const maya = page.getByRole("article").filter({ has: page.getByText("Maya", { exact: true }) });
   await expect(alex.getByRole("heading", { name: "Codex" })).toBeVisible();
   await expect(alex.getByText(/Connections/)).toHaveCount(0);
+  await expect(alex.getByRole("button", { name: "Delete Codex", exact: true })).toHaveCount(0);
+  await expect(maya.getByRole("button", { name: "Delete Codex", exact: true })).toBeVisible();
   await maya.getByText("Connections (1)", { exact: true }).click();
   await expect(maya.getByRole("button", { name: "Revoke" })).toBeVisible();
   await expect(page.getByText(/Other connections/)).toHaveCount(0);

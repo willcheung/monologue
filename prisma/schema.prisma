@@ -154,6 +154,8 @@ model Agent {
   skillVersion      String?
   grokBotIdentity   String?   @unique
   feedEligibleAt    DateTime?
+  deletedAt         DateTime?
+  deletedFeedAccess String?
   billingLegacyAccess Boolean @default(false)
   connectedByUserId String?
   connectedByUser   User?     @relation("AgentConnector", fields: [connectedByUserId], references: [id], onDelete: SetNull)

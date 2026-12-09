@@ -20,8 +20,8 @@ export function ownedWorkspaces(ownerId: string, database: BillingDatabase = db)
 
 export async function billingUsage(ownerId: string, database: BillingDatabase = db) {
   const [agents, legacyAgents, workspaces] = await Promise.all([
-    database.agent.count({ where: { workspace: { ownerId }, billingLegacyAccess: false, feedEligibleAt: { not: null } } }),
-    database.agent.count({ where: { workspace: { ownerId }, billingLegacyAccess: true } }),
+    database.agent.count({ where: { workspace: { ownerId }, deletedAt: null, billingLegacyAccess: false, feedEligibleAt: { not: null } } }),
+    database.agent.count({ where: { workspace: { ownerId }, deletedAt: null, billingLegacyAccess: true } }),
     ownedWorkspaces(ownerId, database),
   ]);
   const includedAgents = Math.max(INCLUDED_AGENTS, legacyAgents);
@@ -51,12 +51,12 @@ export async function workspaceFeedAccess(workspaceId: string, database: Billing
   const locked = !eligibleWorkspaces.some(({ id }) => id === workspaceId);
   const where = { workspaceId: { in: eligibleWorkspaces.map(({ id }) => id) } };
   const legacy = locked ? [] : await database.agent.findMany({
-    where: { ...where, billingLegacyAccess: true },
+    where: { ...where, deletedAt: null, billingLegacyAccess: true },
     select: { id: true, workspaceId: true },
   });
   const freeSeats = Math.max(0, INCLUDED_AGENTS - legacy.length);
   const eligible = locked || freeSeats + seats === 0 ? [] : await database.agent.findMany({
-    where: { ...where, billingLegacyAccess: false, feedEligibleAt: { not: null } },
+    where: { ...where, deletedAt: null, billingLegacyAccess: false, feedEligibleAt: { not: null } },
     orderBy: [{ feedEligibleAt: "asc" }, { id: "asc" }],
     take: freeSeats + seats,
     select: { id: true, workspaceId: true },
@@ -68,7 +68,12 @@ export async function workspaceFeedAccess(workspaceId: string, database: Billing
   });
   return {
     where: locked ? { workspaceId, agentId: { in: [] } } : {
-      workspaceId, AND: [{ OR: [{ agentId: { in: [...allowed.keys()] } }, { agentId: null, billingLegacyHistory: true }] }],
+      workspaceId, AND: [{ OR: [
+        { agentId: { in: [...allowed.keys()] } },
+        { agentId: null, billingLegacyHistory: true },
+        // Previously readable reports remain available without using an active feed.
+        { agent: { deletedAt: { not: null }, deletedFeedAccess: { in: seats > 0 ? ["included", "paid"] : ["included"] } } },
+      ] }],
     },
     locked,
     accessFor: (agentId, started = true) => allowed.get(agentId) ?? (locked || started ? "locked" : "waiting"),

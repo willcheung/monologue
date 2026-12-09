@@ -154,7 +154,7 @@ export async function createOAuthConnectionApproval(input: unknown, workspaceId:
     const recent = await tx.apiKey.count({ where: { workspaceId, prefix: "OAuth connection", createdAt: { gt: new Date(Date.now() - HOUR) } } });
     if (recent >= 20) throw new OAuthError("temporarily_unavailable", "Please try connecting later", 429);
     // Names are not verified brands. A member owns their agent identity.
-    const agent = await tx.agent.findFirst({ where: { workspaceId, name: client.name, connectedByUserId: userId, grokBotIdentity: null }, orderBy: { createdAt: "asc" } }) ??
+    const agent = await tx.agent.findFirst({ where: { workspaceId, name: client.name, connectedByUserId: userId, grokBotIdentity: null, deletedAt: null }, orderBy: { createdAt: "asc" } }) ??
       await tx.agent.create({ data: { workspaceId, name: client.name, connectedByUserId: userId } });
     const prepared = prepareWorkspaceApiKey(workspaceId, client.name, { agentId: agent.id, createdByUserId: userId, scopes: params.scope });
     // No REST key leaves the service. This existing row provides shared revocation/attribution.
@@ -286,7 +286,7 @@ export async function authenticateMcpRequest(request: Request) {
     include: { key: { include: { agent: true } }, client: { select: { name: true, redirectUris: true } } },
   });
   if (!record || record.resource !== mcpResource() || record.expiresAt <= new Date() || record.key.revokedAt ||
-    record.rotatedAt || !scopeSchema.safeParse(record.key.scopes).success || !record.key.agent || record.key.agent.workspaceId !== record.key.workspaceId || !await credentialMembershipValid(db, record.key)) return null;
+    record.rotatedAt || !scopeSchema.safeParse(record.key.scopes).success || !record.key.agent || record.key.agent.deletedAt || record.key.agent.workspaceId !== record.key.workspaceId || !await credentialMembershipValid(db, record.key)) return null;
   await db.apiKey.update({ where: { id: record.keyId }, data: { lastUsedAt: new Date() } });
   const usesCursorConnector = record.client.name === "Cursor" && Array.isArray(record.client.redirectUris) &&
     record.client.redirectUris.includes("https://www.cursor.com/agents/mcp/oauth/callback");

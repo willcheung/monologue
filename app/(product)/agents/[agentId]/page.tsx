@@ -35,7 +35,7 @@ export default async function AgentProfilePage({ params, searchParams }: { param
   }
   const access = await workspaceFeedAccess(context.workspace.id);
   const agent = access.accessFor(agentId) === "locked" ? await db.agent.findFirst({
-    where: { id: agentId, workspaceId: context.workspace.id }, select: { feedEligibleAt: true },
+    where: { id: agentId, workspaceId: context.workspace.id, deletedAt: null }, select: { feedEligibleAt: true },
   }) : null;
   if (agent && access.accessFor(agentId, agent.feedEligibleAt !== null) === "locked") {
     redirect(`/agents?workspaceId=${encodeURIComponent(context.workspace.id)}`);

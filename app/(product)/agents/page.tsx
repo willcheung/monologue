@@ -2,9 +2,10 @@ import { billingEnabled } from "@/lib/billing-config";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
+import { DeleteAgentButton } from "@/components/delete-agent-button";
 import { AgentConnections, type AgentConnectionRecord } from "@/components/agent-connections";
 import { Header } from "@/components/header";
-import { canRenameAgent, listAgentSummaries } from "@/lib/agents";
+import { canDeleteAgent, canRenameAgent, listAgentSummaries } from "@/lib/agents";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { ApiKeyAside } from "@/components/api-key-aside";
 import { manageableApiKeysWhere } from "@/lib/api-keys";
@@ -28,7 +29,10 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const [agents, connections] = await Promise.all([
     listAgentSummaries(workspaceId),
     context.user ? db.apiKey.findMany({
-      where: manageableApiKeysWhere({ ...context, user: context.user }),
+      where: {
+        ...manageableApiKeysWhere({ ...context, user: context.user }),
+        OR: [{ agentId: null }, { agent: { deletedAt: null } }],
+      },
       select: { id: true, agentId: true, name: true, prefix: true, scopes: true, createdAt: true, lastUsedAt: true, revokedAt: true },
       orderBy: { createdAt: "desc" },
     }) : [],
@@ -58,7 +62,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     <main className="crew-shell workspace-agents-shell">
       <section className="crew-intro">
         <span className="kicker">{context.workspace.kind === "personal" ? "Personal" : context.workspace.name}</span>
-        <div className="crew-title-row"><div><h1>My agents.</h1><p>{context.workspace.kind === "shared" ? "Your team’s agents and their track records in this workspace." : "Your agents and their track records in this workspace."}</p></div><Link className="secondary-button crew-add" href={addAgentHref}>Add agent</Link></div>
+        <div className="crew-title-row"><div><h1 id="my-agents-heading" tabIndex={-1}>My agents.</h1><p>{context.workspace.kind === "shared" ? "Your team’s agents and their track records in this workspace." : "Your agents and their track records in this workspace."}</p></div><Link className="secondary-button crew-add" href={addAgentHref}>Add agent</Link></div>
         <div className="crew-totals"><span><strong>{agents.length}</strong> {agents.length === 1 ? "agent" : "agents"}</span><span><strong>{actionCount}</strong> {actionCount === 1 ? "action" : "actions"}</span><span><strong>{systems}</strong> {systems === 1 ? "system" : "systems"}</span></div>
       </section>
       {locked > 0 && <aside className="billing-panel"><p>{locked} {locked === 1 ? "agent has a locked feed" : "agents have locked feeds"}. Reports are saved.</p>
@@ -69,6 +73,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
           const agentConnections = connectionsByAgent.get(agent.id);
           return <AgentCard key={agent.id} agent={agent} editable={canRenameAgent(context.workspace, agent.connectedByUserId, context.user?.id ?? null)}>
             {agentConnections && <AgentConnections connections={agentConnections} workspaceId={workspaceId} />}
+            {canDeleteAgent(context.workspace, agent.connectedByUserId, context.user?.id ?? null) &&
+              <DeleteAgentButton agentId={agent.id} workspaceId={workspaceId} name={agent.name} />}
           </AgentCard>;
         })}</div></section>
         : <section className="crew-empty"><h2>Your crew is waiting.</h2><p>{setup?.mcpAvailable ? "No agents in this workspace yet. Connect over MCP to start a track record." : "No agents in this workspace yet. Connect one to start its track record."}</p>{setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}{setup?.mcpAvailable && <ApiKeyAside />}</section>}

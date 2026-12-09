@@ -1,7 +1,8 @@
 import { activateAgentFeed } from "./agent-feed-activation";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
-import { credentialMembershipValid, requireWorkspaceAccess } from "./workspace-access";
+import type { Prisma } from "@prisma/client";
+import { credentialMembershipValid, requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
 import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
 
 import { DEFAULT_AGENT_SCOPES, LEGACY_AGENT_SCOPES } from "./agent-scopes";
@@ -56,7 +57,7 @@ export async function createWorkspaceAgentApiKey(workspaceId: string, name: stri
     await requireWorkspaceAccess(transaction, workspaceId, createdByUserId);
     const normalizedName = name.trim() || "My agent";
     const existing = await transaction.agent.findFirst({
-      where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId, grokBotIdentity: null },
+      where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId, grokBotIdentity: null, deletedAt: null },
       orderBy: { createdAt: "asc" },
     });
     const agent = existing ?? await transaction.agent.create({
@@ -70,6 +71,15 @@ export async function createWorkspaceAgentApiKey(workspaceId: string, name: stri
     await activateAgentFeed(transaction, workspaceId, agent.id);
     return { id: record.id, key: prepared.key, prefix: record.prefix, name: record.name, createdAt: record.createdAt };
   });
+}
+
+export async function requireActiveReportingKey(database: Pick<Prisma.TransactionClient, "apiKey">, workspaceId: string, keyId: string | null) {
+  if (!keyId) return;
+  const key = await database.apiKey.findFirst({
+    where: { workspaceId, id: keyId, revokedAt: null },
+    select: { id: true },
+  });
+  if (!key) throw new WorkspaceError("This agent connection was revoked.", 401);
 }
 
 export function hasApiScope(credential: { scopes: string }, scope: string) {
