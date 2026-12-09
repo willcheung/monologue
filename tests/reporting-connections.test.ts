@@ -61,7 +61,7 @@ describe("reporting connections", () => {
       key({ name: "Claude Code", prefix: "OAuth connection", createdAt: now, oauthCodes: [{ consumedAt: now }], oauthTokens: [{ rotatedAt: null, refreshExpiresAt: future }] }),
     ], now);
     expect(apiKeyOnlyConnection(connections)).toBe(false);
-    expect(apiKeyOnlyConnection([{ name: "Scout", kind: "rest" }])).toBe(true);
+    expect(apiKeyOnlyConnection([{ kind: "rest" }])).toBe(true);
   });
 });
 
