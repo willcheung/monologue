@@ -1,0 +1,117 @@
+import { readFileSync } from "node:fs";
+import { renderToReadableStream } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { DEMO_FEED_ACTIONS, demoAction } from "@/lib/demo-feed";
+import { PUBLIC_SITE_URL } from "@/lib/distribution-content";
+import sitemap from "@/app/sitemap";
+import robots from "@/app/robots";
+
+const touched = vi.hoisted(() => ({ session: vi.fn(), workspace: vi.fn(), database: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => { throw new Error(`redirect:${url}`); },
+  notFound: () => { throw new Error("not-found"); },
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/",
+}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: (...args: unknown[]) => touched.session(...args) } } }));
+vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: (...args: unknown[]) => touched.workspace(...args) }));
+vi.mock("@/lib/db", () => ({
+  db: new Proxy({}, { get(_target, property) { touched.database(property); throw new Error(`demo read the database: ${String(property)}`); } }),
+}));
+
+import DemoPage, { metadata } from "@/app/(marketing)/demo/page";
+import MarketingPage from "@/app/(marketing)/page";
+
+async function markup(node: ReactNode) {
+  const stream = await renderToReadableStream(node);
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("Public sample feed", () => {
+  it("renders the real feed from the fixture without a session or a database read", async () => {
+    const html = await markup(await DemoPage({ searchParams: Promise.resolve({}) }));
+    expect(touched.session).not.toHaveBeenCalled();
+    expect(touched.workspace).not.toHaveBeenCalled();
+    expect(touched.database).not.toHaveBeenCalled();
+    expect(html).toContain("This is sample data. No real workspace is shown.");
+    expect(html).toContain("Open your feed");
+    expect(html).toContain('href="/feed"');
+    expect(html).toContain("Casey · Coding agent");
+    expect(html).toContain("Sam · Scheduler");
+    expect(html).toContain("Ivy · Email assistant");
+    expect(html).toContain("status-failed");
+    expect(html).toContain("status-pending");
+    expect(html).not.toContain("status-completed");
+    expect(html).not.toContain("Live feed");
+    expect(html).toContain("maxRetries = 1");
+    expect(html).toContain("Tuesday · 10:00 AM");
+    expect(html).toContain('href="/demo?action=demo-casey-push"');
+  });
+
+  it("offers sign-up in cloud mode without checking a session", async () => {
+    vi.stubEnv("MONOLOGUE_MODE", "cloud");
+    const html = await markup(await DemoPage({ searchParams: Promise.resolve({}) }));
+    expect(touched.session).not.toHaveBeenCalled();
+    expect(touched.workspace).not.toHaveBeenCalled();
+    expect(touched.database).not.toHaveBeenCalled();
+    expect(html).toContain('class="demo-banner"');
+    expect(html).toContain(">Sign up<");
+    expect(html).toContain('href="/sign-in"');
+  });
+
+  it("opens only fixture actions and ignores ids that could belong to a workspace", async () => {
+    const detail = await markup(await DemoPage({ searchParams: Promise.resolve({ action: "demo-casey-deploy" }) }));
+    expect(detail).toContain('role="dialog"');
+    expect(detail).toContain("The build finished, then the health check failed.");
+    expect(detail).toContain('href="/demo"');
+    const ignored = await markup(await DemoPage({ searchParams: Promise.resolve({ action: "clh0realaction", workspaceId: "customer-workspace", search: "secret" }) }));
+    expect(ignored).not.toContain('role="dialog"');
+    expect(ignored).not.toContain("customer-workspace");
+    expect(ignored).not.toContain("secret");
+    expect(ignored).toContain("12 actions");
+    expect(touched.database).not.toHaveBeenCalled();
+    expect(touched.session).not.toHaveBeenCalled();
+  });
+
+  it("keeps the sample day read-only and gives every agent a mix of outcomes", () => {
+    const names = ["Casey · Coding agent", "Sam · Scheduler", "Ivy · Email assistant"];
+    expect(new Set(DEMO_FEED_ACTIONS.map(action => action.occurredAt.toISOString().slice(0, 10)))).toEqual(new Set(["2026-03-18"]));
+    for (const name of names) {
+      const statuses = DEMO_FEED_ACTIONS.filter(action => action.agentName === name).map(action => action.status).sort();
+      expect(statuses).toEqual(expect.arrayContaining(["completed", "pending", "failed"]));
+    }
+    expect(demoAction("demo-ivy-followup")?.status).toBe("pending");
+    expect(demoAction("customer-row")).toBeUndefined();
+    for (const file of ["app/(marketing)/demo/page.tsx", "lib/demo-feed.ts"]) {
+      const source = readFileSync(file, "utf8");
+      expect(source).not.toMatch(/@\/lib\/(db|auth|workspace|actions|feed-page)/);
+      expect(source).not.toMatch(/\b(findMany|findFirst|findUnique|\$queryRaw|getSession|getWorkspaceContext)\b/);
+    }
+  });
+
+  it("is indexable and linked from the homepage hero", async () => {
+    expect(metadata.title).toBe("Demo feed — Monologue");
+    expect(metadata.description).toMatch(/sample Monologue feed/i);
+    expect(metadata.robots).toEqual({ index: true, follow: true });
+    expect(metadata.alternates).toMatchObject({ canonical: "/demo" });
+    expect(sitemap().map(({ url }) => url)).toContain(`${PUBLIC_SITE_URL}/demo`);
+    const rules = robots().rules;
+    const disallow = Array.isArray(rules) ? rules.flatMap(rule => rule.disallow ?? []) : rules.disallow ?? [];
+    expect(disallow).not.toContain("/demo");
+    const html = await markup(await MarketingPage());
+    expect(html).toContain('href="/demo"');
+    expect(html).toContain("See a demo feed");
+    expect(touched.session).not.toHaveBeenCalled();
+    expect(touched.database).not.toHaveBeenCalled();
+  });
+});

@@ -414,6 +414,16 @@ footer { border-top:1px solid var(--line); width:min(1060px,calc(100% - 40px)); 
 .agent-connect-popover>a { margin-top:8px; padding-top:14px; border-top:1px solid var(--line); border-radius:0; }
 .agent-connect-hint { margin:8px 0 0!important; font-family:var(--font-sans); font-size:12px!important; line-height:1.5!important; color:var(--muted); }
 .hero-actions { align-items:flex-start; }
+.hero-secondary { min-height:58px; padding:0 25px; border-radius:999px; }
+.hero-secondary:hover { transform:translateY(-1px); }
+.demo-banner { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:28px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:#fff; }
+.demo-banner p { margin:0; color:var(--muted); font-size:14px; line-height:1.45; }
+.demo-banner .primary-button { min-height:44px; padding:0 16px; border-radius:999px; flex:none; }
+@media (max-width:700px) {
+  .hero-secondary { width:100%; }
+  .demo-banner { align-items:stretch; flex-direction:column; }
+  .demo-banner .primary-button { width:100%; }
+}
 .hero-copy:has(.agent-connect-menu[open]) { overflow:visible; }
 .crew-empty .agent-connect-control { text-align:left; }
 @media(max-width:600px) { .agent-connect-control .agent-connect-copy .setup-copy-button { padding:12px 11px; font-size:14px; gap:7px; } .agent-connect-menu>summary { padding:0 10px; gap:7px; } .agent-connect-stack .agent-connect-logo { width:28px; height:28px; } .agent-connect-logo img { width:24px; height:24px; } }

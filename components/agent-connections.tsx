@@ -24,6 +24,12 @@ const dateOptions: Intl.DateTimeFormatOptions = {
   timeZoneName: "short",
 };
 const utcDateFormat = new Intl.DateTimeFormat("en-US", { ...dateOptions, timeZone: "UTC" });
+// A refresh can replace the disclosure. Remember which ones the person left open.
+const openDisclosures = new Set<string>();
+
+function disclosureId(workspaceId: string, unlinked: boolean, connections: { id: string }[]) {
+  return `${unlinked ? "other" : "agent"}:${workspaceId}:${connections.map(connection => connection.id).sort().join("\0")}`;
+}
 
 function browserDateFormat() {
   try {
@@ -52,33 +58,50 @@ export function AgentConnections({ connections, workspaceId, unlinked = false }:
   const router = useRouter();
   const dateFormat = useBrowserTime() ? browserDateFormat() : utcDateFormat;
   const summary = useRef<HTMLElement>(null);
+  const pending = useRef(false);
+  const id = disclosureId(workspaceId, unlinked, connections);
+  const remembered = openDisclosures.has(id);
+  const [openState, setOpenState] = useState({ id, open: remembered });
+  if (openState.id !== id) setOpenState({ id, open: remembered });
+  const open = openState.id === id ? openState.open : remembered;
   const [revoking, setRevoking] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  async function revoke(id: string, button: HTMLButtonElement) {
+  function setDisclosure(next: boolean) {
+    if (next) openDisclosures.add(id);
+    else openDisclosures.delete(id);
+    setOpenState({ id, open: next });
+  }
+
+  async function revoke(connectionId: string, button: HTMLButtonElement) {
+    if (pending.current) return;
+    pending.current = true;
     const wasFocused = document.activeElement === button;
     setRevoking(true);
     setError(null);
+    setDisclosure(true);
     try {
       const response = await fetch("/api/keys", {
         method: "DELETE",
         headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: connectionId }),
       });
       if (!response.ok) throw new Error("Revocation failed");
       if (wasFocused && (document.activeElement === button || document.activeElement === document.body)) {
         summary.current?.focus();
       }
+      setDisclosure(true);
       startTransition(() => router.refresh());
     } catch {
       setError("Could not confirm revocation. Reload this page to check the connection’s status.");
     } finally {
+      pending.current = false;
       setRevoking(false);
     }
   }
 
-  return <details className="agent-connections">
+  return <details className="agent-connections" open={open} onToggle={event => setDisclosure(event.currentTarget.open)}>
     <summary ref={summary}>{unlinked ? "Other connections" : "Connections"} ({connections.length})</summary>
     {unlinked && <p>These connections aren’t linked to an agent.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -93,7 +116,11 @@ export function AgentConnections({ connections, workspaceId, unlinked = false }:
             <span>{connection.lastUsedAt ? <>Last used <time dateTime={connection.lastUsedAt.toISOString()}>{dateFormat.format(connection.lastUsedAt)}</time></> : "Never used"}</span>
             <span>Added <time dateTime={connection.createdAt.toISOString()}>{dateFormat.format(connection.createdAt)}</time></span>
           </div>
-          {!connection.revokedAt && <button type="button" disabled={revoking || refreshing} onClick={(event) => void revoke(connection.id, event.currentTarget)}>Revoke</button>}
+          {!connection.revokedAt && <button type="button" disabled={revoking || refreshing} onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            void revoke(connection.id, event.currentTarget);
+          }} onClick={(event) => { event.preventDefault(); void revoke(connection.id, event.currentTarget); }}>Revoke</button>}
         </li>;
       })}
     </ul>

@@ -26,6 +26,7 @@ describe("distribution pages", () => {
   it("indexes only public pages, not private feed or account URLs", () => {
     const urls = sitemap().map(({ url }) => url);
     expect(urls).toContain(`${PUBLIC_SITE_URL}/templates`);
+    expect(urls).toContain(`${PUBLIC_SITE_URL}/demo`);
     for (const { slug } of INTEGRATIONS) expect(urls).toContain(`${PUBLIC_SITE_URL}/integrations/${slug}`);
     for (const route of ["/integrations/claude", "/integrations/chatgpt", "/agents", "/recap", "/feed", "/connect", "/settings/keys", "/keys"]) expect(urls).not.toContain(`${PUBLIC_SITE_URL}${route}`);
     expect(robots().sitemap).toBe(`${PUBLIC_SITE_URL}/sitemap.xml`);
