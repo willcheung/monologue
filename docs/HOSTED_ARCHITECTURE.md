@@ -321,6 +321,10 @@ Setup-guide content and starter prompts share one static catalog in `lib/distrib
 
 Plugin packaging and publisher operations stay in ignored `private/`; generated archives stay ignored in `dist/`. Neither is part of the open-source installation or required by public checks.
 
+## Optional web analytics
+
+Vercel Web Analytics is off by default, including for self-hosted installations on Vercel. To opt in, enable Web Analytics for the Vercel project, set `MONOLOGUE_WEB_ANALYTICS=1` in its Production environment, and redeploy. Tracked page URLs omit query strings, fragments, and private agent IDs.
+
 ## When a new repository is justified
 
 A new repository requires all three:

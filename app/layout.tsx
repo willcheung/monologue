@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { SiteFooter } from "@/components/site-footer";
+import { WebAnalytics } from "@/components/web-analytics";
 import "./globals.css";
 
 const gaegu = localFont({
@@ -31,9 +32,15 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const analyticsEnabled = process.env.VERCEL_ENV === "production" && process.env.MONOLOGUE_WEB_ANALYTICS === "1";
+
   return (
     <html lang="en" className={gaegu.variable}>
-      <body>{children}<SiteFooter /></body>
+      <body>
+        {children}
+        <SiteFooter />
+        {analyticsEnabled && <WebAnalytics />}
+      </body>
     </html>
   );
 }
