@@ -15,13 +15,23 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toBeVisible();
   await expect(page.getByText("Scout is connected. Nothing has been reported yet.")).toBeVisible();
   await expect(page.getByText("Fixture scout")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy prompt" })).toBeVisible();
+  await expect(page.getByLabel("Prompt for your agent")).toContainText("report_action");
+  await expect(page.getByRole("link", { name: "Connect over MCP" })).toHaveAttribute("href", "/developers");
+  const apiKeyFallback = page.getByText("Using an API key instead?");
+  await expect(apiKeyFallback).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy test call" })).toBeHidden();
+  await apiKeyFallback.click();
   await expect(page.getByRole("button", { name: "Copy test call" })).toBeVisible();
   await expect(page.getByLabel("Test call")).toContainText("/api/actions");
   await expect(page.getByLabel("Test call")).toContainText("$MONOLOGUE_API_KEY");
   await expect(page.getByText("browser-waiting-fixture-key")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy setup instructions" })).toHaveCount(0);
+  await apiKeyFallback.click();
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-  await page.screenshot({ path: testInfo.project.name === "desktop" ? "/opt/cursor/artifacts/feed-waiting-after.png" : "/opt/cursor/artifacts/feed-waiting-mobile.png", fullPage: true });
+  await page.setViewportSize(testInfo.project.name === "desktop" ? { width: 1280, height: 1500 } : { width: 390, height: 1700 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.project.name === "desktop" ? "/opt/cursor/artifacts/feed-waiting-after.png" : "/opt/cursor/artifacts/feed-waiting-mobile.png" });
 
   await page.goto("/feed?workspaceId=browser-waiting-mcp");
   await expect(page.getByText("Claude Code is connected. Nothing has been reported yet.")).toBeVisible();
@@ -30,6 +40,8 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await expect(prompt).toContainText("report_action");
   await expect(prompt).toContainText("Do not send agentName, agentId, or source.");
   await expect(prompt).not.toContainText("agentName\":");
+  await expect(page.getByText("Using an API key instead?")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Connect over MCP" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy test call" })).toHaveCount(0);
   if (testInfo.project.name === "desktop") {
     await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });

@@ -6,7 +6,7 @@ import { Header } from "@/components/header";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { FeedWaiting } from "@/components/feed-waiting";
 import { listReportingConnections } from "@/lib/feed-readiness";
-import { firstReportTrigger } from "@/lib/reporting-connections";
+import { apiKeyOnlyConnection } from "@/lib/reporting-connections";
 import { getSetupContext } from "@/lib/setup-context";
 import { feedFilterKeys, feedFilters, listFeedPage } from "@/lib/feed-page";
 import { actionAgent, withAgentName } from "@/lib/agent-names";
@@ -51,7 +51,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
       <Filters key={JSON.stringify([workspaceId, queryString])} params={params} workspaceId={workspaceId} />
       <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
       {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
-        ? <FeedWaiting names={reporting.map(connection => connection.name)} trigger={firstReportTrigger(reporting)} origin={setup.origin} workspaceId={workspaceId} />
+        ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
         : <div className="empty">
           <h2>{setup ? "Connect an agent" : "No matching actions"}</h2>
           {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}

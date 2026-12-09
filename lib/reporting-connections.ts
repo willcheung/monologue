@@ -45,7 +45,7 @@ export function selectReportingConnections(keys: ReportingKey[], now = new Date(
     const kind = key.prefix === OAUTH_PREFIX ? "mcp" as const : "rest" as const;
     const existing = connections.find(connection => connection.name === name);
     if (existing) {
-      if (kind === "rest") existing.kind = "rest";
+      if (kind === "mcp") existing.kind = "mcp";
       continue;
     }
     connections.push({ name, kind });
@@ -53,8 +53,8 @@ export function selectReportingConnections(keys: ReportingKey[], now = new Date(
   return connections;
 }
 
-export function firstReportTrigger(connections: Pick<ReportingConnection, "kind">[]) {
-  return connections.some(connection => connection.kind === "rest") ? "rest" as const : "mcp" as const;
+export function apiKeyOnlyConnection(connections: Pick<ReportingConnection, "kind">[]) {
+  return connections.length > 0 && connections.every(connection => connection.kind === "rest");
 }
 
 export function connectedNamesSentence(names: string[]) {

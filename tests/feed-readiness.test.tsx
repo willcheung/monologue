@@ -49,17 +49,34 @@ describe("feed readiness states", () => {
     expect(html).not.toContain("Waiting for the first report");
   });
 
-  it("names a connected agent and offers the existing REST test call before any report", async () => {
+  it("leads with the MCP prompt when any connection is already MCP", async () => {
     fixtures.connections.mockResolvedValue([{ name: "Scout", kind: "rest" }, { name: "Claude Code", kind: "mcp" }]);
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({ workspaceId: "studio" }) }));
     expect(fixtures.connections).toHaveBeenCalledWith("studio");
     expect(html).toContain("Waiting for the first report");
     expect(html).toContain("Scout and Claude Code are connected. Nothing has been reported yet.");
+    expect(html).toContain("report_action");
+    expect(html).toContain("Copy prompt");
+    expect(html).not.toContain("Using an API key instead?");
+    expect(html).not.toContain("$MONOLOGUE_API_KEY");
+    expect(html).not.toContain("Connect an agent");
+    expect(html).not.toContain("mlg_live_");
+  });
+
+  it("keeps the REST example collapsed when the only connection is an API key", async () => {
+    fixtures.connections.mockResolvedValue([{ name: "Scout", kind: "rest" }]);
+    const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain("Paste this into Scout");
+    expect(html).toContain("report_action");
+    expect(html).toContain("Copy prompt");
+    expect(html).toContain('href="/developers"');
+    expect(html).toContain("Connect over MCP");
+    expect(html).toContain("<details class=\"feed-waiting-key\"><summary>Using an API key instead?</summary>");
+    expect(html).not.toContain("<details open");
     expect(html).toContain("https://preview.example.test/api/actions");
     expect(html).toContain("$MONOLOGUE_API_KEY");
     expect(html).toContain("Copy test call");
     expect(html).not.toContain("Connect an agent");
-    expect(html).not.toContain("mlg_live_");
   });
 
   it("offers the report_action prompt when the only connection is MCP", async () => {
@@ -68,6 +85,8 @@ describe("feed readiness states", () => {
     expect(html).toContain("Paste this into Claude Code");
     expect(html).toContain("report_action");
     expect(html).toContain("Copy prompt");
+    expect(html).not.toContain("Using an API key instead?");
+    expect(html).not.toContain("Connect over MCP");
     expect(html).not.toContain("Copy test call");
     expect(html).not.toContain("$MONOLOGUE_API_KEY");
     expect(html).not.toContain("Connect an agent");

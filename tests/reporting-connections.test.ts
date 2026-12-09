@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTION_REPORT_EXAMPLE, actionReportCurl, mcpFirstReportPrompt } from "@/lib/action-report-example";
-import { connectedNamesSentence, firstReportTrigger, selectReportingConnections, type ReportingKey } from "@/lib/reporting-connections";
+import { apiKeyOnlyConnection, connectedNamesSentence, selectReportingConnections, type ReportingKey } from "@/lib/reporting-connections";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const future = new Date("2026-12-09T12:00:00Z");
@@ -40,17 +40,17 @@ describe("reporting connections", () => {
       { name: "MCP connection", kind: "mcp" },
       { name: "Scout", kind: "rest" },
     ]);
-    expect(firstReportTrigger(connections)).toBe("rest");
+    expect(apiKeyOnlyConnection(connections)).toBe(false);
     expect(connectedNamesSentence(connections.map(connection => connection.name))).toBe("Claude Code, MCP connection, and Scout are connected. Nothing has been reported yet.");
   });
 
-  it("keeps one name when several keys belong to the same agent and still offers the REST call", () => {
+  it("keeps one name when an agent has both an MCP grant and an API key", () => {
     const connections = selectReportingConnections([
       key({ name: "Scout", prefix: "OAuth connection", createdAt: future, oauthCodes: [{ consumedAt: now }], oauthTokens: [{ rotatedAt: null, refreshExpiresAt: future }] }),
       key({ name: "Scout", prefix: "fixture", createdAt: past }),
     ], now);
-    expect(connections).toEqual([{ name: "Scout", kind: "rest" }]);
-    expect(firstReportTrigger(connections)).toBe("rest");
+    expect(connections).toEqual([{ name: "Scout", kind: "mcp" }]);
+    expect(apiKeyOnlyConnection(connections)).toBe(false);
     expect(connectedNamesSentence(["Scout"])).toBe("Scout is connected. Nothing has been reported yet.");
     expect(connectedNamesSentence(["Scout", "Claude Code"])).toBe("Scout and Claude Code are connected. Nothing has been reported yet.");
     expect(connectedNamesSentence(["A", "B", "C", "D", "E"])).toBe("A, B, C, and 2 more are connected. Nothing has been reported yet.");
@@ -60,7 +60,8 @@ describe("reporting connections", () => {
     const connections = selectReportingConnections([
       key({ name: "Claude Code", prefix: "OAuth connection", createdAt: now, oauthCodes: [{ consumedAt: now }], oauthTokens: [{ rotatedAt: null, refreshExpiresAt: future }] }),
     ], now);
-    expect(firstReportTrigger(connections)).toBe("mcp");
+    expect(apiKeyOnlyConnection(connections)).toBe(false);
+    expect(apiKeyOnlyConnection([{ name: "Scout", kind: "rest" }])).toBe(true);
   });
 });
 
