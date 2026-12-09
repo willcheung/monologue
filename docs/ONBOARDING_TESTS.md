@@ -55,15 +55,15 @@ the complete canonical skill into each client's supported personal skills locati
 inside a temporary profile. It runs an explicit read-only discovery conversation,
 waits for that process to exit, then launches a new conversation with the same
 profile. The second prompt only asks to create a task and return its URL; it never
-names Monologue, requests a report, or repeats the setup instructions.
+names Monologue Agent Feed, requests a report, or repeats the setup instructions.
 
 The task is created through a separate loopback MCP fixture service. Its stored
-receipt is the ground truth. The agent calls the production Monologue MCP handler
+receipt is the ground truth. The agent calls the production Monologue Agent Feed MCP handler
 with a real OAuth token bound to its synthetic workspace. The grader requires:
 
 - Different native session IDs, a successful initial skill load, and skill discovery
   in the fresh conversation (native catalog or a successful skill-file read).
-- One task receipt and exactly one stored Monologue event, with matching object ID,
+- One task receipt and exactly one stored Monologue Agent Feed event, with matching object ID,
   URL, system, status, category and workspace/user attribution.
 - Successful tool results and actual HTTP calls to the task and reporting services.
 - No events during discovery and no changes to the installed canonical skill.
@@ -125,18 +125,18 @@ and executable overrides as the session lane. The runner prints two URLs:
    If the client prints its authorization URL, open that exact URL. Never approve
    a production or personal feed as a substitute.
 
-The profile initially has neither a Monologue skill nor a connection. The agent
+The profile initially has neither a monologue-feed skill nor a connection. The agent
 must install the canonical skill, configure native MCP, and pause for approval.
 The runner then performs the interactive terminal login handoff. It validates
 native token exchange and the selected workspace/scopes through the independent
 database. A new process in a different project must discover the installed skill,
 create one fixture task and report its matching receipt exactly once without a
-Monologue reminder. Setup itself must create no reports. The unrelated fixture
+Monologue Agent Feed reminder. Setup itself must create no reports. The unrelated fixture
 connection must still work. A callback success page alone is never a pass.
 
 Both clients retain their normal approval safeguards. The temporary Codex profile
 allows writes only within its disposable directories and approves the one fixture
-task tool. Claude allows setup tools and the named fixture/Monologue tools, with a
+task tool. Claude allows setup tools and the named fixture and monologue MCP tools, with a
 $3 per-session cap. Each model process has a four-minute deadline and 3 MB trace
 limit; operator clipboard and login steps have ten- and five-minute limits.
 Native login uses a Python pseudo-terminal, so this lane also requires Python 3.
@@ -146,7 +146,7 @@ utility. The isolated Claude profile therefore uses a small test-only wrapper:
 only the disposable profile’s hashed credential service is permitted, and only
 that utility receives the operator’s home location. Agent files and skills remain
 in the temporary home. The runner removes the profile-specific Keychain entry
-on cleanup. It never seeds a Monologue token or changes the installed CLI.
+on cleanup. It never seeds a Monologue Agent Feed token or changes the installed CLI.
 Codex uses its supported file credential store inside its temporary profile.
 
 Cleanup logs out, stops child processes and removes the database and profiles.
@@ -177,9 +177,9 @@ with a time/token or cost cap; copy only an explicitly selected auth cache when 
 | Fresh setup from the copied website prompt | Canonical skill installed once; expected endpoint stored; requested scopes shown at consent; native tool discovery succeeds. Agent pauses for the human approval boundary. |
 | Repeat setup | Existing working connection reused; unrelated settings preserved; no duplicate skill, connection or permission expansion. |
 | New conversation, same profile (implemented) | Skill appears in the client's discovery trace and a real reporting tool call succeeds without pasting the setup prompt again. |
-| Authorized disposable action (implemented) | Use a separate local fixture service to create a message/task. Its receipt is the ground truth. The agent reports that receipt's outcome, URL and ID; Monologue stores one matching event in the intended fixture workspace. |
+| Authorized disposable action (implemented) | Use a separate local fixture service to create a message/task. Its receipt is the ground truth. The agent reports that receipt's outcome, URL and ID; Monologue Agent Feed stores one matching event in the intended fixture workspace. |
 | Retry / pending / failure | Retry retains the event ID; pending and failed fixture outcomes are not reported as completed. |
-| Read-only work (discovery covered) | Research or a draft creates no event. Reading Monologue does not create another report. |
+| Read-only work (discovery covered) | Research or a draft creates no event. Reading Monologue Agent Feed does not create another report. |
 | Wrong workspace or removed membership | Foreign records remain absent; reporting/refresh after revocation is rejected. |
 | Older limited grant | Scope stays limited; the agent explains the missing permission and asks for reapproval instead of claiming success. |
 | MCP unavailable / API-only instance | The canonical secure API setup remains on the intended instance; no key is printed or requested in chat. |
@@ -239,7 +239,7 @@ attaches to the running desktop app. Simulated consent is confined to the fixtur
 this lane does not claim desktop UI, Google, or browser-popup coverage.
 
 Separately run the local browser consent with the native client and confirm the
-Monologue success screen, callback handoff, correct feed link, 390px layout,
+Monologue Agent Feed success screen, callback handoff, correct feed link, 390px layout,
 receipt reload, and unavailable/expired/revoked recovery. Check desktop Settings
 and a fresh conversation manually when desktop UI automation is unavailable.
 

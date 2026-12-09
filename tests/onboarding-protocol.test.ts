@@ -99,7 +99,7 @@ describe("onboarding through a real HTTP client", () => {
     const count = await fixture.db.action.count();
     const response = await fetch(`${server.origin}/agent-setup/SKILL.md`);
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe(await readFile("skills/monologue/SKILL.md", "utf8"));
+    expect(await response.text()).toBe(await readFile("skills/monologue-feed/SKILL.md", "utf8"));
     const blocked = await fetch(`${server.origin}/mcp`);
     expect(blocked.status).toBe(401);
     expect(blocked.headers.get("www-authenticate")).toContain(`${server.origin}/.well-known/oauth-protected-resource`);
@@ -183,9 +183,9 @@ describe.skipIf(process.env.MONOLOGUE_APP_SERVER_TESTS !== "1")("Codex desktop p
   it("finishes native OAuth, retains tools and skills after restart, and persists one report", async () => {
     const root = await mkdtemp(join(directory, "app-server-"));
     const config = join(root, ".codex"), project = join(root, "project"), nextProject = join(root, "another-project");
-    const skills = join(root, ".agents", "skills", "monologue");
+    const skills = join(root, ".agents", "skills", "monologue-feed");
     await Promise.all([config, project, nextProject, skills].map(path => mkdir(path, { recursive: true })));
-    await writeFile(join(skills, "SKILL.md"), await readFile("skills/monologue/SKILL.md"));
+    await writeFile(join(skills, "SKILL.md"), await readFile("skills/monologue-feed/SKILL.md"));
     await writeFile(join(config, "config.toml"), `mcp_oauth_credentials_store = "file"\n[mcp_servers.monologue]\nurl = "${server.origin}/mcp"\n`, { mode: 0o600 });
     const binary = process.env.MONOLOGUE_CODEX_BIN || "codex";
     if (process.env.MONOLOGUE_CODEX_BIN && !isAbsolute(binary)) throw new Error("Use an absolute Codex binary override");

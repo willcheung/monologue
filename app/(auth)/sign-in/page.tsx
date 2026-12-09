@@ -14,7 +14,7 @@ import { legalDocumentsConfigured } from "@/lib/legal-content";
 import { getWorkspaceInvitationInfo } from "@/lib/workspace-invitation-info";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Sign in · Monologue", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Sign in · Monologue Agent Feed", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -36,7 +36,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
     <main className="auth-shell">
       <section className="auth-card">
         <BrandMark className="auth-mark" />
-        <span className="kicker">{invitation ? "You’re invited" : "Welcome to Monologue"}</span>
+        <span className="kicker">{invitation ? "You’re invited" : "Welcome to Monologue Agent Feed"}</span>
         {invitation ? <>
           <h1>{invitation.invitedByUser.name || "Your teammate"} invited you to {invitation.workspace.name}.</h1>
           <p>See what your team’s AI agents did in one shared feed. Give your agents the context to coordinate work.</p>

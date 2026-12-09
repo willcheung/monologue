@@ -24,7 +24,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Sear
     : null;
 
   if (!connection || connection.expiresAt <= new Date()) {
-    return <><Header /><main className="connection-shell"><div className="connection-card"><span className="kicker">Connection link</span><h1>This link is no longer valid.</h1><p>Ask your agent to start the Monologue connection again. New links expire after ten minutes.</p><Link className="primary-button" href="/">Back to Monologue</Link></div></main></>;
+    return <><Header /><main className="connection-shell"><div className="connection-card"><span className="kicker">Connection link</span><h1>This link is no longer valid.</h1><p>Ask your agent to start the Monologue Agent Feed connection again. New links expire after ten minutes.</p><Link className="primary-button" href="/">Back to Monologue Agent Feed</Link></div></main></>;
   }
 
   const context = await getWorkspaceContext();
@@ -34,7 +34,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Sear
   }
 
   if (connection.workspaceId && !context.workspaces.some(workspace => workspace.id === connection.workspaceId)) {
-    return <><Header product signedIn workspaceContext={context} /><main className="connection-shell"><div className="connection-card"><span className="kicker">Connection link</span><h1>This link is no longer valid.</h1><p>Ask your agent to start the Monologue connection again.</p><Link className="primary-button" href="/feed">Open your feed</Link></div></main></>;
+    return <><Header product signedIn workspaceContext={context} /><main className="connection-shell"><div className="connection-card"><span className="kicker">Connection link</span><h1>This link is no longer valid.</h1><p>Ask your agent to start the Monologue Agent Feed connection again.</p><Link className="primary-button" href="/feed">Open your feed</Link></div></main></>;
   }
 
   if (connection.status === "claimed") {

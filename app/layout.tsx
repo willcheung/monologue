@@ -15,18 +15,18 @@ const gaegu = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.monologue.events"),
-  title: "Monologue — Your agent feed",
+  title: "Monologue Agent Feed",
   description: "See what your AI agents did for you. Emails sent, purchases made, code pushed—all in one private feed.",
   openGraph: {
     type: "website",
     url: "https://www.monologue.events",
-    siteName: "Monologue",
-    title: "Monologue — Your agent feed",
+    siteName: "Monologue Agent Feed",
+    title: "Monologue Agent Feed",
     description: "See what your AI agents did for you. Emails sent, purchases made, code pushed—all in one private feed.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Monologue — Your agent feed",
+    title: "Monologue Agent Feed",
     description: "See what your AI agents did for you. Emails sent, purchases made, code pushed—all in one private feed.",
   },
 };

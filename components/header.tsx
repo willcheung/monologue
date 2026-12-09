@@ -13,9 +13,9 @@ export async function Header({ product = false, signedIn = false, workspaceConte
   return (
     <><header className={`site-header${product ? " product-header" : ""}`}>
       <div className="header-inner">
-        <Link href={product ? `/feed${workspaceQuery}` : "/"} className="brand" aria-label="Monologue home">
+        <Link href={product ? `/feed${workspaceQuery}` : "/"} className="brand" aria-label="Monologue Agent Feed home">
           <BrandMark />
-          <span><strong>Monologue</strong><small>Your agent feed.</small></span>
+          <span><strong>Monologue Agent Feed</strong><small>Your agent feed.</small></span>
         </Link>
         <nav className="header-nav" aria-label="Main navigation">
           {product ? <>

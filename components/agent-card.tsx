@@ -38,7 +38,7 @@ export function AgentCard({ agent, editable, children }: { agent: AgentCardData;
       <div><span>{platformLabel}</span><AgentName id={agent.id} name={agent.name} workspaceId={agent.workspaceId} editable={editable} />{agent.connectedByName && <small className="action-person">{agent.connectedByName}</small>}</div>
       <ArrowUpRight size={18} />
     </div>
-    <p>{agent.description ?? "An agent with a track record in your Monologue feed."} <em>{agent.mostLikely}</em></p>
+    <p>{agent.description ?? "An agent with a track record in your Monologue Agent Feed."} <em>{agent.mostLikely}</em></p>
     <div className="agent-card-systems">
       <span>Has worked with</span>
       <div>{agent.systems.slice(0, 3).map((system) => <b key={system}>{system}</b>)}{agent.systems.length > 3 && <b>+{agent.systems.length - 3}</b>}</div>

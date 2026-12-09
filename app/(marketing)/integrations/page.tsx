@@ -8,10 +8,10 @@ import { getSetupContext } from "@/lib/setup-context";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Connect your AI agents — Monologue",
+  title: "Connect your AI agents — Monologue Agent Feed",
   description: "Connect Claude Code, Codex, Grok Build, Hermes, OpenClaw, Grok Bot or Muse to one private agent feed.",
   alternates: { canonical: "/integrations" },
-  openGraph: { title: "Connect your AI agents — Monologue", description: "Keep using your agents where you already do. Check what they reported in one private feed.", url: "/integrations" },
+  openGraph: { title: "Connect your AI agents — Monologue Agent Feed", description: "Keep using your agents where you already do. Check what they reported in one private feed.", url: "/integrations" },
 };
 
 export default async function IntegrationsPage() {

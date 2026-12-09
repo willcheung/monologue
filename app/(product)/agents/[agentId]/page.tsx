@@ -37,7 +37,7 @@ export default async function AgentProfilePage({ params, searchParams }: { param
   const rawSearch = await searchParams;
   const actionId = Array.isArray(rawSearch.action) ? rawSearch.action[0] : rawSearch.action;
   const detail = actionId ? await db.action.findFirst({ where: { id:actionId, workspaceId:context.workspace.id, agentId } }) : null;
-  const description = profile.description ?? `${profile.platform ?? profile.name} agent with a track record in your Monologue feed.`;
+  const description = profile.description ?? `${profile.platform ?? profile.name} agent with a track record in your Monologue Agent Feed.`;
   const basePath = `/agents/${profile.id}`;
   const profileShareData: ShareCardData = {
     kind:"profile",
@@ -57,7 +57,7 @@ export default async function AgentProfilePage({ params, searchParams }: { param
       {context.user && <p className="workspace-feature-note">{context.workspace.kind === "personal" ? "Personal" : context.workspace.name} · {context.workspace.kind === "personal" ? "Private" : "Shared"}</p>}
       <section className="agent-profile-hero">
         <AgentAvatar name={profile.name} large />
-        <div><span className="kicker">{profile.platform ?? "AI agent"}</span><h1>{profile.name}</h1>{profile.connectedByName && <p className="action-person">{profile.connectedByName}&apos;s assistant</p>}<p>{description}</p><small><CheckCircle2 size={14} />{profile.connectedToMonologue ? "Connected to Monologue" : "Seen in your action history"}</small></div>
+        <div><span className="kicker">{profile.platform ?? "AI agent"}</span><h1>{profile.name}</h1>{profile.connectedByName && <p className="action-person">{profile.connectedByName}&apos;s assistant</p>}<p>{description}</p><small><CheckCircle2 size={14} />{profile.connectedToMonologue ? "Connected to Monologue Agent Feed" : "Seen in your action history"}</small></div>
         <StaticShareCard data={profileShareData} label="Share profile" />
       </section>
 
@@ -69,7 +69,7 @@ export default async function AgentProfilePage({ params, searchParams }: { param
       </section>
 
       <section className="agent-track-record">
-        <div className="track-panel"><span className="kicker">Observed history</span><h2>Has worked with</h2><p>Systems where Monologue has seen this agent take action—not a claim of current access.</p><div className="breakdown-list">{profile.systems.map((system) => <div key={system.name}><strong>{system.name}</strong><span>{system.count} {system.count === 1 ? "action" : "actions"}</span></div>)}</div></div>
+        <div className="track-panel"><span className="kicker">Observed history</span><h2>Has worked with</h2><p>Systems where Monologue Agent Feed has seen this agent take action—not a claim of current access.</p><div className="breakdown-list">{profile.systems.map((system) => <div key={system.name}><strong>{system.name}</strong><span>{system.count} {system.count === 1 ? "action" : "actions"}</span></div>)}</div></div>
         <div className="track-panel"><span className="kicker">Track record</span><h2>Common actions</h2><p>What this agent has historically done in your feed.</p><div className="capability-list">{profile.commonActions.map((action) => <span key={action.name}><b>{action.name}</b><small>{action.count}</small></span>)}</div></div>
       </section>
 

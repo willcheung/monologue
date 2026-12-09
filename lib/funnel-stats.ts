@@ -444,7 +444,7 @@ export function formatFunnelReport(report: FunnelReport) {
   const table = lines.map((line) => line.map((cell, index) => index === 0 ? cell.padEnd(widths[0]) : cell.padStart(widths[index])).join("  ")).join("\n");
   const definitions = Object.values(METRICS).map((metric) => `${metric.label} (${metric.tables.join(", ")}): ${metric.definition}`).join("\n");
   return [
-    "Monologue funnel",
+    "Monologue Agent Feed funnel",
     `Generated ${report.generatedAt}`,
     report.database.description,
     `North star, weekly active reporting workspaces in the last 7 days: ${report.northStar}`,

@@ -100,8 +100,8 @@ describe("Public sample feed", () => {
   });
 
   it("is indexable and linked from the homepage hero", async () => {
-    expect(metadata.title).toBe("Demo feed — Monologue");
-    expect(metadata.description).toMatch(/sample Monologue feed/i);
+    expect(metadata.title).toBe("Demo feed — Monologue Agent Feed");
+    expect(metadata.description).toMatch(/sample Monologue Agent Feed/i);
     expect(metadata.robots).toEqual({ index: true, follow: true });
     expect(metadata.alternates).toMatchObject({ canonical: "/demo" });
     expect(sitemap().map(({ url }) => url)).toContain(`${PUBLIC_SITE_URL}/demo`);

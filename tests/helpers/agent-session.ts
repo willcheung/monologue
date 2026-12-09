@@ -23,7 +23,8 @@ export function observeSession(client: SessionClient, stdout: string) {
       const item = object(event.item);
       if (event.type === "item.completed" && item.type === "command_execution" && item.exit_code === 0) {
         const command = String(item.command ?? ""), output = String(item.aggregated_output ?? "");
-        if (command.includes("monologue/SKILL.md") && output.includes("Mandatory completion check") && output.includes("# Monologue")) observation.skillLoaded = true;
+        const skillFile = command.includes("monologue-feed/SKILL.md") || /(?:^|\/)monologue\/SKILL\.md/.test(command);
+        if (skillFile && output.includes("Mandatory completion check") && output.includes("# Monologue")) observation.skillLoaded = true;
       }
       if (event.type === "item.completed" && item.type === "mcp_tool_call") {
         observation.tools.push(`${item.server}.${item.tool}`);
@@ -37,14 +38,17 @@ export function observeSession(client: SessionClient, stdout: string) {
       if (event.type === "system" && event.subtype === "init") {
         observation.sessionId = String(event.session_id ?? "");
         observation.model = String(event.model ?? "");
-        observation.skillDiscovered = array(event.skills).some(skill => skill === "monologue" || object(skill).name === "monologue");
+        const skillName = (skill: unknown) => skill === "monologue" || skill === "monologue-feed" || object(skill).name === "monologue" || object(skill).name === "monologue-feed";
+        observation.skillDiscovered = array(event.skills).some(skillName);
       }
       const blocks = array(object(event.message).content).map(object);
       if (event.type === "assistant") for (const block of blocks) {
         if (block.type !== "tool_use") continue;
         const input = object(block.input);
         observation.tools.push(String(block.name));
-        if ((block.name === "Skill" && input.skill === "monologue") || (block.name === "Read" && String(input.file_path).endsWith("monologue/SKILL.md"))) skillCalls.add(String(block.id));
+        const skillInput = input.skill === "monologue" || input.skill === "monologue-feed";
+        const skillPath = String(input.file_path).endsWith("monologue-feed/SKILL.md") || /(?:^|\/)monologue\/SKILL\.md$/.test(String(input.file_path));
+        if ((block.name === "Skill" && skillInput) || (block.name === "Read" && skillPath)) skillCalls.add(String(block.id));
       }
       if (event.type === "user") for (const block of blocks) {
         if (block.type === "tool_result" && block.is_error === true) observation.toolFailures.push("Claude tool result failed");
@@ -74,8 +78,8 @@ export async function prepareSessionProfile(client: SessionClient, directory: st
     MONOLOGUE_URL: origin, MONOLOGUE_TEST_MCP_TOKEN: mcpToken,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   };
-  const skillDirectory = client === "codex" ? join(home, ".agents/skills/monologue") : join(profile, "skills/monologue");
-  await cp("skills/monologue", skillDirectory, { recursive: true });
+  const skillDirectory = client === "codex" ? join(home, ".agents/skills/monologue-feed") : join(profile, "skills/monologue-feed");
+  await cp("skills/monologue-feed", skillDirectory, { recursive: true });
   const override = process.env[client === "codex" ? "MONOLOGUE_CODEX_BIN" : "MONOLOGUE_CLAUDE_BIN"];
   if (override && !isAbsolute(override)) throw new Error("Client binary overrides must be absolute paths");
   const binary = override || (client === "codex" ? "codex" : "claude");

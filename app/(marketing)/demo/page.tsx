@@ -7,15 +7,15 @@ import { DEMO_FEED_ACTIONS, demoAction } from "@/lib/demo-feed";
 import { isCloudMode } from "@/lib/runtime";
 
 // Public sample feed. Do not import the database, auth, or workspace resolvers here.
-const description = "Look through a sample Monologue feed: a coding agent, a scheduler bot, and an email assistant, with completed, pending, and failed actions from one day.";
+const description = "Look through a sample Monologue Agent Feed: a coding agent, a scheduler bot, and an email assistant, with completed, pending, and failed actions from one day.";
 
 export const metadata: Metadata = {
-  title: "Demo feed — Monologue",
+  title: "Demo feed — Monologue Agent Feed",
   description,
   alternates: { canonical: "/demo" },
   robots: { index: true, follow: true },
-  openGraph: { title: "Demo feed — Monologue", description, url: "/demo" },
-  twitter: { card: "summary_large_image", title: "Demo feed — Monologue", description },
+  openGraph: { title: "Demo feed — Monologue Agent Feed", description, url: "/demo" },
+  twitter: { card: "summary_large_image", title: "Demo feed — Monologue Agent Feed", description },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

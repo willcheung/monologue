@@ -33,7 +33,7 @@ def keychain_api_key():
 
 
 def arguments():
-    parser = argparse.ArgumentParser(description="Report an external action to Monologue")
+    parser = argparse.ArgumentParser(description="Report an external action to Monologue Agent Feed")
     parser.add_argument("--agent", required=True, dest="agentName")
     parser.add_argument("--verb", required=True)
     parser.add_argument("--summary", required=True)
@@ -58,7 +58,7 @@ def main():
     base_url = os.environ.get("MONOLOGUE_URL", "https://www.monologue.events")
     api_key = os.environ.get("MONOLOGUE_API_KEY") or keychain_api_key()
     if not api_key:
-        print("Monologue: skipped (MONOLOGUE_API_KEY is missing)", file=sys.stderr)
+        print("Monologue Agent Feed: skipped (MONOLOGUE_API_KEY is missing)", file=sys.stderr)
         return 0
 
     payload = {key: value for key, value in vars(args).items() if value is not None and key != "metadata"}
@@ -70,7 +70,7 @@ def main():
                 raise ValueError("metadata must be a JSON object")
             payload["metadata"] = metadata
         except (json.JSONDecodeError, ValueError) as error:
-            print(f"Monologue: skipped ({error})", file=sys.stderr)
+            print(f"Monologue Agent Feed: skipped ({error})", file=sys.stderr)
             return 0
 
     request = urllib.request.Request(
@@ -82,9 +82,9 @@ def main():
     try:
         with urllib.request.urlopen(request, timeout=3) as response:
             result = json.load(response)
-            print(f"Monologue: reported {result.get('id', 'action')}")
+            print(f"Monologue Agent Feed: reported {result.get('id', 'action')}")
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
-        print(f"Monologue: skipped ({error})", file=sys.stderr)
+        print(f"Monologue Agent Feed: skipped ({error})", file=sys.stderr)
     return 0
 
 

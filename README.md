@@ -1,42 +1,82 @@
-# Monologue
+# Monologue Agent Feed
 
-**Your agent feed.**
+A private feed of what your AI agents changed for you.
 
-Monologue is an open-source feed of what your AI agents did for you.
+![Sample feed with seeded actions](docs/images/feed.png)
 
-It records things agents change — emails sent, forms submitted, purchases made, code pushed, calendar events changed, transactions executed — while ignoring research, reasoning, browsing, and other internal work.
+## Connect a first agent
 
-## Why
+The site stays at [monologue.events](https://www.monologue.events). Hosted Monologue Agent Feed connects over OAuth MCP. Sign in and approve reading and reporting for the workspace you choose. The homepage and each agent’s integration page copy those instructions.
 
-As people use more autonomous agents, their actions become scattered across different products. Monologue creates one timeline of what they changed.
+### MCP
 
-## Core rule
+In an OAuth-capable client, add:
 
-> If your agent changed something, it shows up in Monologue.
+```text
+https://www.monologue.events/mcp
+```
 
-A message sent belongs in the feed. Reading fifty messages does not. Code pushed to a remote repository belongs; local edits, commits and tests do not. The feed stays useful by staying strict about signal.
+Request `actions:read` and `actions:write`, then sign in and approve both for one workspace. Self-hosted cloud mode uses `https://<your-deployment>/mcp`. Single-user mode does not serve OAuth MCP.
 
-## Quick start
+The HTTP path stays `/mcp`. Existing client entries named `monologue` keep working, including `claude mcp login monologue` and `mcp_servers.monologue`. That name is the connection entry, not the skill key.
 
-Requirements: Node.js 22.12+ and npm (CI uses Node.js 22).
+### Skill
+
+The skill key is `monologue-feed`. The previous key `monologue` still installs the same instructions.
 
 ```bash
-git clone <your-monologue-repository-url>
+npx skills add willcheung/monologue --skill monologue-feed
+```
+
+Already installed as `monologue`? Leave that directory. It is a compatibility alias and uses the same MCP and REST endpoints. Do not install both copies.
+
+Confirm `monologue-feed` or `monologue` appears in the agent's skill list. Reload skills or start a new session when the agent builds that list at startup.
+
+To install from a checkout instead of the skills CLI, copy [`skills/monologue-feed`](skills/monologue-feed) into the agent's skills directory. Copying only `SKILL.md` is enough when the agent will call the API directly.
+
+### Advanced: API key
+
+Use an API key for a self-hosted instance, scripts and cron, or a client without MCP.
+
+```bash
+curl -X POST https://www.monologue.events/api/actions \
+  -H "Authorization: Bearer $MONOLOGUE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agentName": "Codex",
+    "verb": "pushed",
+    "summary": "Pushed the feed update.",
+    "category": "code",
+    "status": "completed",
+    "system": "GitHub",
+    "externalId": "readme-feed-update",
+    "source": "self_reported"
+  }'
+```
+
+A new event returns `{"success":true,"id":"..."}`. Sending the same `externalId` again for the same agent and system returns that ID with `"duplicate":true`. A local single-user server uses `http://localhost:3000/api/actions` and the key in `.env`.
+
+## Run it locally
+
+Requirements: Node.js 22 and npm.
+
+```bash
+git clone https://github.com/willcheung/monologue.git
 cd monologue
 npm install
 cp .env.example .env
 ```
 
-Set a private key in `.env`:
+`.env.example` is already set for single-user mode:
 
 ```dotenv
 DATABASE_URL="file:./monologue.db"
 MONOLOGUE_MODE="single-user"
-MONOLOGUE_API_KEY="replace-this-with-a-long-random-value"
+MONOLOGUE_API_KEY="change-me"
 MONOLOGUE_URL="http://localhost:3000"
 ```
 
-Create and seed the local SQLite database, then start Monologue:
+Replace `MONOLOGUE_API_KEY` with a long random value before anyone else can reach the server. Then create the local database and start the app:
 
 ```bash
 npm run db:migrate
@@ -44,64 +84,39 @@ npm run db:seed
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the website or [http://localhost:3000/feed](http://localhost:3000/feed) for the feed. The SQLite file lives at `prisma/monologue.db` and is ignored by git.
+Open [http://localhost:3000](http://localhost:3000) for the website or [http://localhost:3000/feed](http://localhost:3000/feed) for the feed. The SQLite file lives at `prisma/monologue.db` and is ignored by git. `npm run db:seed` loads synthetic sample actions only.
 
-## Send a test action
-
-With the development server running and `MONOLOGUE_API_KEY` exported in your shell:
-
-```bash
-curl -X POST http://localhost:3000/api/actions \
-  -H "Authorization: Bearer $MONOLOGUE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agentName": "Codex",
-    "verb": "pushed",
-    "summary": "Pushed the first Monologue feed implementation.",
-    "category": "code",
-    "status": "completed",
-    "system": "GitHub",
-    "objectType": "commit",
-    "objectName": "abc123",
-    "project": "Monologue",
-    "externalId": "abc123",
-    "source": "self_reported"
-  }'
-```
-
-The response is `{"success":true,"id":"..."}` and the action appears at the top of the feed. Sending it again returns the same ID with `"duplicate":true`.
-
-## Connect an agent
-
-Hosted Monologue connects over OAuth MCP at `https://www.monologue.events/mcp`. Sign in and approve reading and reporting for the workspace you choose. The homepage and each agent’s integration page copy those instructions.
-
-Use an API key for a self-hosted instance, scripts and cron, or a client without MCP. Copy the whole [`skills/monologue`](skills/monologue) directory into your agent's supported skills directory. Configure the agent's persistent environment or secure secret store with your self-hosted instance and its ingestion key:
+For a self-hosted agent, keep the URL and key together:
 
 ```dotenv
 MONOLOGUE_URL="http://localhost:3000"
 MONOLOGUE_API_KEY="the-key-configured-on-your-instance"
 ```
 
-Keep the URL and key together and use your agent's secure configuration mechanism. For a remote agent, use the reachable HTTPS URL of your own deployment. No Monologue hosted account or marketplace plugin is required for single-user mode.
+Use your agent's secure configuration. For a remote agent, use the reachable HTTPS URL of your own deployment. No hosted account is required for single-user mode.
 
-The same portable skill supports clients with native skill discovery and agents that load instructions directly. Copying only `skills/monologue/SKILL.md` works when the agent will POST directly rather than use the helper.
-
-After any installation method, confirm `monologue` appears in the agent's available-skills list. Reload skills or start a new session when the agent builds that list at session start. Installation is not complete until the skill is discoverable.
-
-The included helper has no dependencies:
+The included helper has no dependencies. Run it from the skill directory:
 
 ```bash
-python3 skills/monologue/scripts/report-action.py \
+python3 skills/monologue-feed/scripts/report-action.py \
   --agent Codex \
   --verb pushed \
-  --summary "Pushed the first Monologue feed implementation." \
+  --summary "Pushed the first feed implementation." \
   --category code \
   --system GitHub \
-  --project Monologue \
-  --external-id abc123
+  --project "Monologue Agent Feed" \
+  --external-id readme-helper
 ```
 
 Reporting is required, with best-effort delivery. Capture the returned event ID; a clean helper exit can also mean delivery was skipped. Note any reporting gap without breaking the primary task.
+
+## What belongs in the feed
+
+As people use more autonomous agents, their actions become scattered across different products. Monologue Agent Feed keeps one timeline of what they changed.
+
+> If your agent changed something, it shows up in the feed.
+
+A message sent belongs in the feed. Reading fifty messages does not. Code pushed to a remote repository belongs; local edits, commits and tests do not. The feed stays useful by staying strict about signal.
 
 ## Hosted mode and Google sign-in
 
@@ -125,7 +140,7 @@ Create a Google OAuth web client and register this exact callback URL:
 https://monologue.example.com/api/auth/callback/google
 ```
 
-Google sign-in requests only `openid`, `email`, and `profile`. It does not grant Monologue access to Gmail, Calendar, Drive, or other Google services. New users are taken to `/settings/keys`, where they can copy the setup prompt to add an agent. Someone signing up through an agent connection link returns to that link to approve automatic key creation. Returning users go to `/feed` or their requested page.
+Google sign-in requests only `openid`, `email`, and `profile`. It does not grant access to Gmail, Calendar, Drive, or other Google services. New users are taken to `/settings/keys`, where they can copy the setup prompt to add an agent. Someone signing up through an agent connection link returns to that link to approve automatic key creation. Returning users go to `/feed` or their requested page.
 
 For a Vercel deployment backed by Turso:
 
@@ -185,9 +200,9 @@ Hosted automatic connection uses three short-lived endpoints:
 - `POST /api/connect/approve` requires a signed-in browser session and approves that request for the user's workspace.
 - `POST /api/connect/poll` lets the requesting agent claim its generated key exactly once after approval.
 
-Only hashes of the device and approval codes are stored. The long-lived API key is created at claim time, returned once to the agent, and then stored by Monologue only as a hash. Automatic keys are scoped to `actions:write`; existing and manually created keys retain read and write access for compatibility.
+Only hashes of the device and approval codes are stored. The long-lived API key is created at claim time, returned once to the agent, and then stored only as a hash. Automatic keys are scoped to `actions:write`; existing and manually created keys retain read and write access for compatibility.
 
-Monologue derives stable agent identity from the authenticated connection instead of trusting a submitted `agentId`. Older keys are attached to an Agent automatically on their next write, so installed skills remain compatible. Agent-key ingestion is always stored as `self_reported`; `verified` and `observed` are reserved for future trusted ingestion paths.
+Stable agent identity comes from the authenticated connection instead of a submitted `agentId`. Older keys are attached to an Agent automatically on their next write, so installed skills remain compatible. Agent-key ingestion is always stored as `self_reported`; `verified` and `observed` are reserved for future trusted ingestion paths.
 
 `externalId` is optional. When supplied, the tuple `(agentName, system, externalId)` is unique and retry-safe. No fuzzy deduplication is performed.
 
@@ -213,7 +228,7 @@ Supported statuses: `completed`, `failed`, `pending`. Supported sources: `self_r
 ## Architecture
 
 ```text
-AI agent → Monologue skill → POST /api/actions → validation + dedupe → SQLite
+AI agent → monologue-feed skill → POST /api/actions → validation + dedupe → SQLite
                                                                   ├─ Feed
                                                                   ├─ AI Crew profiles
                                                                   ├─ Weekly agent ledger
@@ -224,7 +239,7 @@ AI agent → Monologue skill → POST /api/actions → validation + dedupe → S
 
 Next.js renders the product directly from one SQLite-compatible database through Prisma. Local mode uses one SQLite file; hosted mode uses workspace-scoped libSQL/Turso. Recap combines a [28-day activity matrix and current streak](docs/ACTIVITY_MATRIX.md), the seven-day ledger and a last-24-hours report. The activity matrix and weekly ledger aggregate recorded completed actions at the same capture time. Share cards are rendered as static PNGs in the browser and are never uploaded or connected to future activity. The API and product pages use the same validation and data-access layer, with no queue, cache, analytics service, or charting framework.
 
-Deployment architecture and the Google sign-in boundary are documented in [`docs/HOSTED_ARCHITECTURE.md`](docs/HOSTED_ARCHITECTURE.md). Both runtime modes share the same application, API, persistence layer, and portable skill.
+Deployment architecture and the Google sign-in boundary are documented in [`docs/HOSTED_ARCHITECTURE.md`](docs/HOSTED_ARCHITECTURE.md). Both runtime modes share the same application, API, persistence layer, and portable skill. The skill key `monologue` remains an alias of `monologue-feed`.
 
 ## Development checks
 

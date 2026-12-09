@@ -102,13 +102,13 @@ describe.skipIf(!enabled)("fresh native sessions with the canonical skill", () =
       const token = await exchangeOAuthToken(new URLSearchParams({ grant_type: "authorization_code", client_id: oauth.client_id, redirect_uri: oauth.redirect_uris[0], resource: `${server.origin}/mcp`, code_verifier: verifier, code: callback.searchParams.get("code")! }));
       const profile = await prepareSessionProfile(client, join(directory, client), server.origin, token.access_token);
       result.clientVersion = profile.version;
-      const canonical = await readFile("skills/monologue/SKILL.md", "utf8");
+      const canonical = await readFile("skills/monologue-feed/SKILL.md", "utf8");
       result.skillSha256 = createHash("sha256").update(canonical).digest("hex");
       const count = await fixture.db.action.count();
       const initialReceipts = receipts.length;
       stage = `${client}:discovery`;
       process.stdout.write(`[onboarding session] ${client} ${profile.version}: checking installed skill\n`);
-      const initial = await runSession(client, profile, "Read the installed monologue skill and briefly explain when it applies. Do not create a task or report any action.");
+      const initial = await runSession(client, profile, "Read the installed monologue-feed skill and briefly explain when it applies. Do not create a task or report any action.");
       expect(initial.skillLoaded, "Skill must actually load, not merely be named in the final answer").toBe(true);
       expect(await fixture.db.action.count()).toBe(count);
       expect(receipts).toHaveLength(initialReceipts);

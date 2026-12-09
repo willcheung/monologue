@@ -1,6 +1,6 @@
 # Lightweight MCP connection
 
-The remote endpoint runs in the existing Next.js app, using the official MCP SDK and the current action validation/persistence. Users connect from an OAuth-capable agent, sign into Monologue, approve the requested permissions, and return to their agent. Credentials stay in the client's OAuth connection store.
+The remote endpoint runs in the existing Next.js app, using the official MCP SDK and the current action validation/persistence. Users connect from an OAuth-capable agent, sign into Monologue Agent Feed, approve the requested permissions, and return to their agent. Credentials stay in the client's OAuth connection store.
 
 ## Implementation
 
@@ -21,7 +21,7 @@ References: [OpenAI authentication](https://developers.openai.com/plugins/build/
 ## Connection flow
 
 1. Add `https://<your-deployment>/mcp` to an OAuth-capable client's MCP connections.
-2. The client discovers OAuth and uses its HTTPS client metadata document or dynamically registers its callback. The user signs into Monologue with the existing Google sign-in and approves the displayed read and/or write permissions.
+2. The client discovers OAuth and uses its HTTPS client metadata document or dynamically registers its callback. The user signs into Monologue Agent Feed with the existing Google sign-in and approves the displayed read and/or write permissions.
 3. The client exchanges the code with PKCE and securely stores OAuth tokens. No API key is displayed or pasted into chat.
 4. After an external action, the agent calls `report_action` and receives `{ success, id, duplicate }`. The portable skill supplies the reporting boundary and prefers this tool when connected.
 5. Revoke the MCP connection in My agents (`/agents`) to reject both existing access tokens and refreshes.
@@ -44,7 +44,7 @@ The consent screen shows the app-supplied name, requested read/report permission
 - `MONOLOGUE_MCP_ALLOWED_ORIGINS`: optional comma-separated browser origins. The deployment origin and `https://chatgpt.com` are already permitted; native/server clients may omit Origin.
 - Existing auth/Google/database settings remain unchanged. No OpenAI API key or extra Google scopes are needed.
 
-Use a staging-only database and Google OAuth client. Apply `20261001000000_mcp_oauth` with the existing migration runner **before** enabling/deploying. Then test a real client: sign-in (including first signup), cancel/approve, approve reading and reporting together, report a clearly labeled test action, read another agent's report without another Monologue approval, renew, revoke, and confirm both tools are scoped to that user's feed. Confirm existing write-only connections remain unable to read. Local tests do not replace this end-to-end test.
+Use a staging-only database and Google OAuth client. Apply `20261001000000_mcp_oauth` with the existing migration runner **before** enabling/deploying. Then test a real client: sign-in (including first signup), cancel/approve, approve reading and reporting together, report a clearly labeled test action, read another agent's report without another Monologue Agent Feed approval, renew, revoke, and confirm both tools are scoped to that user's feed. Confirm existing write-only connections remain unable to read. Local tests do not replace this end-to-end test.
 
 Rollback by disabling the flag; leave the additive tables in place. Public registration is capped at 100/hour globally and approvals at 20/hour per workspace; these are basic safeguards, not a full anti-abuse system. Expired codes and token families can be pruned after their expiry; retain rotated tokens through refresh expiry for replay detection. No scheduled cleanup is introduced. CIMD supports public clients with mandatory S256 PKCE; private_key_jwt and client-secret authentication from metadata documents are not supported. HTTPS metadata uses port 443 and a non-root path without query strings or fragments; redirects and non-public network addresses are rejected.
 

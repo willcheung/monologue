@@ -1,6 +1,6 @@
-# Monologue look and feel
+# Monologue Agent Feed look and feel
 
-Use this guide for every user-facing addition. Monologue is a warm, consumer-friendly record of what AI agents changed. It should feel like a personal ledger with a little personality—not an admin dashboard or developer console.
+Use this guide for every user-facing addition. Monologue Agent Feed is a warm, consumer-friendly record of what AI agents changed. It should feel like a personal ledger with a little personality—not an admin dashboard or developer console.
 
 ## Design principles
 
@@ -100,7 +100,7 @@ Sign-in displays a compact, readable legal notice immediately below Continue wit
 
 Invitation emails identify the inviter and workspace and offer one clear Join workspace action. The sign-in welcome repeats that context from a validated invitation, explains the shared feed and personal privacy, and preserves the invitation through Google sign-in. Do not show an agent setup task before joining. Expired or used invitations get a clear explanation; a wrong account gets a direct account-switch action, not a join button that will fail. Email receipts must distinguish confirmed sending from copy-link fallback.
 
-Native agent sign-in keeps a Monologue completion screen available. Show a quiet
+Native agent sign-in keeps a Monologue Agent Feed completion screen available. Show a quiet
 waiting message while the client finishes, then a checkmark, the agent name,
 selected workspace, granted capabilities and one **Open your feed** action.
 Do not mark approval alone as connected or imply the skill/reporting behavior

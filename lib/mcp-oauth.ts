@@ -111,7 +111,7 @@ export async function validateAuthorization(input: unknown) {
   const parsed = authorizationSchema.safeParse(input);
   if (!parsed.success) throw new OAuthError("invalid_request", "A registered client, exact callback, resource, and S256 PKCE challenge are required");
   const params = parsed.data;
-  if (params.resource !== mcpResource()) throw new OAuthError("invalid_target", "This connection is only for Monologue MCP");
+  if (params.resource !== mcpResource()) throw new OAuthError("invalid_target", "This connection is only for Monologue Agent Feed");
   if (/^https?:/i.test(params.client_id)) {
     let metadata;
     try { metadata = await loadClientMetadata(params.client_id); }
@@ -226,7 +226,7 @@ function checkTokenScope(form: URLSearchParams, grantedScopes: string) {
 
 export async function exchangeOAuthToken(form: URLSearchParams, authorization: string | null = null) {
   const client = await authenticateClient(form, authorization);
-  if (form.get("resource") !== mcpResource()) throw new OAuthError("invalid_target", "The Monologue MCP resource is required");
+  if (form.get("resource") !== mcpResource()) throw new OAuthError("invalid_target", "The Monologue Agent Feed MCP resource is required");
   if (form.get("grant_type") === "authorization_code") {
     const code = form.get("code"), verifier = form.get("code_verifier");
     if (!code || code.length > 200 || !verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new OAuthError("invalid_grant", "Invalid authorization code or verifier");

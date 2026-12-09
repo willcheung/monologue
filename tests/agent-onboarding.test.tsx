@@ -35,7 +35,7 @@ describe("client-specific onboarding", () => {
     }
     expect(claude.prompt).toContain("Do not retry it in a non-interactive tool");
     const grokBuild = agentSetup("cursor", { instanceUrl, mcpUrl });
-    expect(grokBuild.prompt).toContain("Set up Monologue for Grok Build (formerly Cursor).");
+    expect(grokBuild.prompt).toContain("Set up Monologue Agent Feed for Grok Build (formerly Cursor).");
     expect(grokBuild.prompt).toContain("~/.cursor/mcp.json");
     expect(grokBuild.prompt).toContain("--agent cursor");
     expect(JSON.parse(grokBuild.commands[0])).toEqual({ mcpServers: { monologue: { url: mcpUrl } } });
@@ -45,12 +45,13 @@ describe("client-specific onboarding", () => {
     expect(setup.commands).toEqual([]);
     expect(setup.prompt).toContain("Connect apps → Add a custom connector → Remote HTTPS");
     expect(setup.prompt).toContain(`${instanceUrl}/agent-setup/SKILL.md`);
-    expect(setup.prompt).toContain("save the complete instructions as a shared private skill named Monologue");
+    expect(setup.prompt).toContain("save the complete instructions as a shared private skill named monologue-feed");
+    expect(setup.prompt).toContain("If a skill named monologue is already installed");
     expect(setup.prompt).toContain("Private skills");
     expect(setup.prompt).toContain("Add another account");
     expect(setup.prompt).toContain("including Bots I delegate to");
     expect(setup.prompt).toContain("Save this handoff rule in your own instructions and pass it to Bots that create or delegate to other Bots");
-    expect(setup.prompt).toContain("When you create a Bot, or before your first handoff to an existing Bot, set up Monologue");
+    expect(setup.prompt).toContain("When you create a Bot, or before your first handoff to an existing Bot, set up Monologue Agent Feed");
     expect(setup.prompt).toContain("using the existing approved connector account in its own chat");
     expect(setup.prompt).toContain("tell me which Bot needs it under Connect apps → Private skills");
     expect(setup.prompt).toContain("The Bot that performs the action reports it once");
@@ -74,7 +75,7 @@ describe("client-specific onboarding", () => {
   it("explains the Grok Bot HTTPS requirement without exposing a local MCP endpoint", () => {
     const local = "http://localhost:3000";
     const setup = agentSetup("grok-bot", { instanceUrl: local, mcpUrl: `${local}/mcp` });
-    expect(setup.prompt).toContain("Grok Bot needs an HTTPS Monologue instance with MCP enabled");
+    expect(setup.prompt).toContain("Grok Bot needs an HTTPS Monologue Agent Feed instance with MCP enabled");
     expect(setup.prompt).not.toContain(`${local}/mcp`);
   });
   it("does not offer hosted MCP or connector actions for an API-only instance", () => {

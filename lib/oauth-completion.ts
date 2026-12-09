@@ -25,7 +25,7 @@ export function openOAuthCallbackWindow(): Window | null {
     if (popup) {
       popup.opener = null;
       popup.document.title = "Connecting your agent";
-      popup.document.body.textContent = "Finishing your connection… Return to Monologue for confirmation.";
+      popup.document.body.textContent = "Finishing your connection… Return to Monologue Agent Feed for confirmation.";
     }
     return popup;
   } catch {
