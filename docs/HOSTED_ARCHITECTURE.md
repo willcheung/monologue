@@ -12,6 +12,7 @@ Implemented in the application:
 - workspace-scoped actions and deduplication
 - hashed, revocable cloud agent keys
 - Better Auth browser sessions and Google sign-in
+- first-touch signup source on the user, from `utm_` parameters, `ref`, or the referrer host
 - first-run onboarding and agent-key management
 - short-lived, no-copy agent connection approval
 - stable agent identity with optional platform and skill-version metadata
@@ -58,6 +59,7 @@ Do not create separate marketing, cloud-app, or skill repositories. A separate p
 | Weekly ledger aggregation | `lib/ledger.ts`, `lib/weekly-ledger.ts` |
 | 28-day activity aggregation | `lib/activity.ts`, `lib/workspace-activity.ts` |
 | Database connection selection | `lib/db.ts` |
+| First-touch signup source | `lib/signup-attribution.ts`, `proxy.ts`, nullable `user` columns |
 | Models and committed migrations | `prisma/` |
 | Agent-facing installation package | `skills/monologue-feed/` (alias: `skills/monologue/`) |
 | Private plugin manifests, wrappers, builders and package checks | ignored `private/` |
@@ -310,7 +312,7 @@ for commands, isolation and coverage boundaries.
 
 ## Weekly operator funnel
 
-`npm run stats:funnel` prints a read-only signup, connection, first-report, and weekly active reporting funnel for the last 7 days, the previous 7 days, and all time. It uses the app’s database selection (`MONOLOGUE_MODE=cloud` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, otherwise the SQLite `DATABASE_URL`) and runs `SELECT` only. Metric definitions and the exact columns are in the [README weekly funnel section](../README.md#weekly-funnel). The schema has no test or internal account flag, so the counts include those rows.
+`npm run stats:funnel` prints a read-only signup, connection, first-report, and weekly active reporting funnel for the last 7 days, the previous 7 days, and all time, with those signup, connection, and first-report counts split by first-touch source. It uses the app’s database selection (`MONOLOGUE_MODE=cloud` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, otherwise the SQLite `DATABASE_URL`) and runs `SELECT` only. Metric definitions and the exact columns are in the [README weekly funnel section](../README.md#weekly-funnel). The schema has no test or internal account flag, so the counts include those rows. Apply the additive signup-attribution migration before using the source columns.
 
 ## Change and release workflow
 
@@ -330,6 +332,12 @@ Plugin packaging and publisher operations stay in ignored `private/`; generated 
 ## Optional web analytics
 
 Vercel Web Analytics is off by default, including for self-hosted installations on Vercel. To opt in, enable Web Analytics for the Vercel project, set `MONOLOGUE_WEB_ANALYTICS=1` in its Production environment, and redeploy. Tracked page URLs omit query strings, fragments, and private agent IDs.
+
+## Signup source
+
+Hosted sign-up stores the visitor's first document visit on the user: source, medium, campaign, and referrer host. The visit is kept in the first-party `monologue-source` cookie for 30 days and copied onto the user when the account is created. `utm_source` wins, then `ref`, then the external referrer host. Direct visits are stored as `direct`. A sign-up with no captured visit is `unknown`, which is also how accounts from before this migration appear. The cookie is HTTP-only and `SameSite=Lax`, so the Google callback can still read it. It does not store a path, query string, or fingerprint, and it does not load a third-party tracker. Web Analytics stays a separate, query-stripped measurement. Link tags and the funnel breakdown are in the [README weekly funnel section](../README.md#weekly-funnel).
+
+The migration only adds nullable columns. Run it before deploying the code that reads them.
 
 ## When a new repository is justified
 

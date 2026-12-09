@@ -196,6 +196,10 @@ model User {
   email               String            @unique
   emailVerified       Boolean           @default(false)
   image               String?
+  signupSource        String?
+  signupMedium        String?
+  signupCampaign      String?
+  signupReferrerHost  String?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   sessions            Session[]

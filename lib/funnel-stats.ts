@@ -1,16 +1,17 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { createClient, type Client, type InValue } from "@libsql/client";
+import { reportSource } from "./signup-attribution";
 
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const EXCLUSION_NOTE = "The schema has no test or internal account flag. Counts include every row.";
 
 export const FUNNEL_SELECTS = {
-  users: 'SELECT "id", "createdAt" FROM "user"',
+  users: 'SELECT "id", "createdAt", "signupSource" FROM "user"',
   apiKeys: 'SELECT "workspaceId", "createdAt" FROM "ApiKey"',
   actions: 'SELECT "workspaceId", "reportedByUserId", "createdAt" FROM "Action"',
-  workspaces: 'SELECT "id", "personalOwnerId" FROM "Workspace"',
+  workspaces: 'SELECT "id", "personalOwnerId", "ownerId" FROM "Workspace"',
 } as const;
 
 export const READ_ONLY_PRAGMA = "PRAGMA query_only = ON";
@@ -43,11 +44,19 @@ export const METRICS = {
   },
 } as const;
 
+export const SOURCE_BREAKDOWN = {
+  label: "By signup source",
+  tables: ["user", "Workspace", "ApiKey", "Action"] as const,
+  definition: "First-touch source saved on user.signupSource when the user is created. direct is a landing with no campaign parameter and no external referrer. unknown is an empty source, including users created before capture. utm_source wins, then ref, then the referrer host. x.com, t.co, and twitter.com are x; reddit.com is reddit; news.ycombinator.com is hackernews; producthunt.com is producthunt. Any other external referrer keeps its host. Connection and first-report rows use the personal owner's source, or the workspace owner when there is no personal owner. Each table sums to the matching metric.",
+} as const;
+
 export type WindowCounts = {
   last7Days: number;
   previous7Days: number;
   allTime: number;
 };
+
+export type SourceWindow = WindowCounts & { source: string };
 
 export type MedianWindow = {
   medianMs: number | null;
@@ -91,14 +100,19 @@ export type FunnelReport = {
       previous7Days: MedianWindow;
       allTime: MedianWindow;
     };
+    bySource: MetricInfo<readonly ["user", "Workspace", "ApiKey", "Action"]> & {
+      signups: SourceWindow[];
+      workspacesConnected: SourceWindow[];
+      workspacesFirstReport: SourceWindow[];
+    };
   };
 };
 
 export type FunnelInput = {
-  users: Array<{ id: string; createdAt: number }>;
+  users: Array<{ id: string; createdAt: number; source?: string | null }>;
   apiKeys: Array<{ workspaceId: string; createdAt: number }>;
   actions: Array<{ workspaceId: string; reportedByUserId: string | null; createdAt: number }>;
-  workspaces: Array<{ id: string; personalOwnerId: string | null }>;
+  workspaces: Array<{ id: string; personalOwnerId: string | null; ownerId?: string | null }>;
 };
 
 export type DatabaseEnv = {
@@ -263,7 +277,8 @@ function requiredTime(value: unknown, column: string) {
 
 function text(value: unknown) {
   if (value === null || value === undefined) return null;
-  return String(value);
+  const trimmed = String(value).trim();
+  return trimmed || null;
 }
 
 export function funnelInputFromRows(rows: {
@@ -273,7 +288,11 @@ export function funnelInputFromRows(rows: {
   workspaces: Array<Record<string, unknown>>;
 }): FunnelInput {
   return {
-    users: rows.users.map((row) => ({ id: String(row.id), createdAt: requiredTime(row.createdAt, "user.createdAt") })),
+    users: rows.users.map((row) => ({
+      id: String(row.id),
+      createdAt: requiredTime(row.createdAt, "user.createdAt"),
+      source: text(row.signupSource),
+    })),
     apiKeys: rows.apiKeys.map((row) => ({
       workspaceId: String(row.workspaceId),
       createdAt: requiredTime(row.createdAt, "ApiKey.createdAt"),
@@ -283,18 +302,30 @@ export function funnelInputFromRows(rows: {
       reportedByUserId: text(row.reportedByUserId),
       createdAt: requiredTime(row.createdAt, "Action.createdAt"),
     })),
-    workspaces: rows.workspaces.map((row) => ({ id: String(row.id), personalOwnerId: text(row.personalOwnerId) })),
+    workspaces: rows.workspaces.map((row) => ({
+      id: String(row.id),
+      personalOwnerId: text(row.personalOwnerId),
+      ownerId: text(row.ownerId),
+    })),
   };
 }
 
 export async function loadFunnelInput(client: Pick<Client, "execute">): Promise<FunnelInput> {
-  const [users, apiKeys, actions, workspaces] = await Promise.all([
-    executeSelect(client, FUNNEL_SELECTS.users),
-    executeSelect(client, FUNNEL_SELECTS.apiKeys),
-    executeSelect(client, FUNNEL_SELECTS.actions),
-    executeSelect(client, FUNNEL_SELECTS.workspaces),
-  ]);
-  return funnelInputFromRows({ users, apiKeys, actions, workspaces });
+  try {
+    const [users, apiKeys, actions, workspaces] = await Promise.all([
+      executeSelect(client, FUNNEL_SELECTS.users),
+      executeSelect(client, FUNNEL_SELECTS.apiKeys),
+      executeSelect(client, FUNNEL_SELECTS.actions),
+      executeSelect(client, FUNNEL_SELECTS.workspaces),
+    ]);
+    return funnelInputFromRows({ users, apiKeys, actions, workspaces });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("signupSource")) {
+      throw new Error("The database has no user.signupSource column. Apply the additive signup attribution migration, then run this again.");
+    }
+    throw error;
+  }
 }
 
 function inWindow(at: number, window: Window) {
@@ -326,6 +357,54 @@ function earliestById(events: Array<{ id: string; at: number }>) {
     if (current === undefined || event.at < current) first.set(event.id, event.at);
   }
   return first;
+}
+
+function compareSources(left: SourceWindow, right: SourceWindow) {
+  return right.allTime - left.allTime || right.last7Days - left.last7Days || left.source.localeCompare(right.source);
+}
+
+function distinctBySource(events: Array<{ id: string; at: number; source: string }>, last: Window, previous: Window) {
+  const buckets = new Map<string, { last: Set<string>; previous: Set<string>; all: Set<string> }>();
+  for (const event of events) {
+    const bucket = buckets.get(event.source) ?? { last: new Set<string>(), previous: new Set<string>(), all: new Set<string>() };
+    bucket.all.add(event.id);
+    if (inWindow(event.at, last)) bucket.last.add(event.id);
+    else if (inWindow(event.at, previous)) bucket.previous.add(event.id);
+    buckets.set(event.source, bucket);
+  }
+  return [...buckets.entries()].map(([source, bucket]): SourceWindow => ({
+    source,
+    last7Days: bucket.last.size,
+    previous7Days: bucket.previous.size,
+    allTime: bucket.all.size,
+  })).filter((row) => row.allTime > 0).sort(compareSources);
+}
+
+function sourceBreakdown(input: FunnelInput, last: Window, previous: Window, firstAction: Map<string, number>) {
+  const sourceByUser = new Map(input.users.map((user) => [user.id, reportSource(user.source)]));
+  const sourceByWorkspace = new Map(input.workspaces.map((workspace) => {
+    const ownerId = workspace.personalOwnerId || workspace.ownerId || null;
+    return [workspace.id, ownerId ? sourceByUser.get(ownerId) ?? "unknown" : "unknown"] as const;
+  }));
+  const workspaceSource = (id: string) => sourceByWorkspace.get(id) ?? "unknown";
+  return {
+    ...SOURCE_BREAKDOWN,
+    signups: distinctBySource(input.users.map((user) => ({
+      id: user.id,
+      at: user.createdAt,
+      source: sourceByUser.get(user.id) ?? "unknown",
+    })), last, previous),
+    workspacesConnected: distinctBySource(input.apiKeys.map((key) => ({
+      id: key.workspaceId,
+      at: key.createdAt,
+      source: workspaceSource(key.workspaceId),
+    })), last, previous),
+    workspacesFirstReport: distinctBySource([...firstAction.entries()].map(([id, at]) => ({
+      id,
+      at,
+      source: workspaceSource(id),
+    })), last, previous),
+  };
 }
 
 function median(values: number[]) {
@@ -408,6 +487,7 @@ export function computeFunnel(input: FunnelInput, now: Date, database: DatabaseL
         previous7Days: activationCohort(input.users, firstByUser, previous7Days),
         allTime: activationCohort(input.users, firstByUser, null),
       },
+      bySource: sourceBreakdown(input, last7Days, previous7Days, firstAction),
     },
   };
 }
@@ -429,6 +509,19 @@ function ratio(window: MedianWindow) {
   return `${window.withFirstReport}/${window.signups}`;
 }
 
+function formatTable(rows: string[][]) {
+  const widths = rows[0].map((_, index) => Math.max(...rows.map((row) => row[index].length)));
+  return rows.map((row) => row.map((cell, index) => index === 0 ? cell.padEnd(widths[0]) : cell.padStart(widths[index])).join("  ")).join("\n");
+}
+
+function formatSourceSection(title: string, rows: SourceWindow[]) {
+  if (!rows.length) return `${title}\n(none)`;
+  return `${title}\n${formatTable([
+    ["Source", "Last 7 days", "Previous 7 days", "All time"],
+    ...rows.map((row) => [row.source, String(row.last7Days), String(row.previous7Days), String(row.allTime)]),
+  ])}`;
+}
+
 export function formatFunnelReport(report: FunnelReport) {
   const median = report.metrics.medianSignupToFirstReport;
   const lines = [
@@ -440,9 +533,9 @@ export function formatFunnelReport(report: FunnelReport) {
     [METRICS.medianSignupToFirstReport.label, formatDuration(median.last7Days.medianMs), formatDuration(median.previous7Days.medianMs), formatDuration(median.allTime.medianMs)],
     ["Reported / signups in window", ratio(median.last7Days), ratio(median.previous7Days), ratio(median.allTime)],
   ];
-  const widths = lines[0].map((_, index) => Math.max(...lines.map((line) => line[index].length)));
-  const table = lines.map((line) => line.map((cell, index) => index === 0 ? cell.padEnd(widths[0]) : cell.padStart(widths[index])).join("  ")).join("\n");
-  const definitions = Object.values(METRICS).map((metric) => `${metric.label} (${metric.tables.join(", ")}): ${metric.definition}`).join("\n");
+  const table = formatTable(lines);
+  const sources = report.metrics.bySource;
+  const definitions = [...Object.values(METRICS), SOURCE_BREAKDOWN].map((metric) => `${metric.label} (${metric.tables.join(", ")}): ${metric.definition}`).join("\n");
   return [
     "Monologue Agent Feed funnel",
     `Generated ${report.generatedAt}`,
@@ -454,6 +547,12 @@ export function formatFunnelReport(report: FunnelReport) {
     report.exclusionNote,
     "",
     table,
+    "",
+    formatSourceSection("Signups by source", sources.signups),
+    "",
+    formatSourceSection("Workspaces that connected an agent, by source", sources.workspacesConnected),
+    "",
+    formatSourceSection("Workspaces with a first report, by source", sources.workspacesFirstReport),
     "",
     definitions,
   ].join("\n");

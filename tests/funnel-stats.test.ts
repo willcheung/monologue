@@ -11,6 +11,7 @@ import {
   computeFunnel,
   formatDuration,
   formatFunnelReport,
+  loadFunnelInput,
   openFunnelDatabase,
   parseTimestamp,
   selectFunnelDatabase,
@@ -52,6 +53,7 @@ describe("funnel metric logic", () => {
     }), now, { source: "sqlite", description: "fixture" });
 
     expect(report.metrics.newSignups).toMatchObject({ last7Days: 2, previous7Days: 2, allTime: 6 });
+    expect(report.metrics.bySource.signups).toEqual([{ source: "unknown", last7Days: 2, previous7Days: 2, allTime: 6 }]);
     expect(report.windows.previous7Days.endInclusive).toBe(false);
     expect(report.windows.last7Days.end).toBe(now.toISOString());
   });
@@ -77,6 +79,68 @@ describe("funnel metric logic", () => {
     expect(report.metrics.weeklyActiveReportingWorkspaces).toMatchObject({ last7Days: 2, previous7Days: 1, allTime: 3 });
     expect(report.northStar).toBe(2);
     expect(report.metrics.workspacesFirstReport.allTime).toBe(report.metrics.weeklyActiveReportingWorkspaces.allTime);
+    expect(report.metrics.bySource.workspacesConnected).toEqual([{ source: "unknown", last7Days: 1, previous7Days: 1, allTime: 3 }]);
+    expect(report.metrics.bySource.workspacesFirstReport).toEqual([{ source: "unknown", last7Days: 1, previous7Days: 1, allTime: 3 }]);
+  });
+
+  it("splits signup, connection, and first report by first-touch source", () => {
+    const report = computeFunnel(input({
+      users: [
+        { id: "reddit-new", createdAt: at(-hour), source: "reddit" },
+        { id: "reddit-old", createdAt: at(-10 * 24 * hour), source: "Twitter" },
+        { id: "direct", createdAt: at(-2 * hour), source: "direct" },
+        { id: "legacy", createdAt: at(-40 * 24 * hour), source: null },
+        { id: "hidden", createdAt: at(-hour), source: "person@example.test" },
+      ],
+      workspaces: [
+        { id: "personal-reddit", personalOwnerId: "reddit-new" },
+        { id: "personal-x", personalOwnerId: "reddit-old", ownerId: "direct" },
+        { id: "shared", personalOwnerId: null, ownerId: "legacy" },
+        { id: "unowned", personalOwnerId: null, ownerId: null },
+      ],
+      apiKeys: [
+        { workspaceId: "personal-reddit", createdAt: at(-hour) },
+        { workspaceId: "personal-reddit", createdAt: at(-2 * hour) },
+        { workspaceId: "personal-x", createdAt: at(-8 * 24 * hour) },
+        { workspaceId: "shared", createdAt: at(-2 * hour) },
+        { workspaceId: "unowned", createdAt: at(-2 * hour) },
+      ],
+      actions: [
+        { workspaceId: "personal-reddit", reportedByUserId: null, createdAt: at(-30 * 24 * hour) },
+        { workspaceId: "personal-x", reportedByUserId: null, createdAt: at(-hour) },
+        { workspaceId: "shared", reportedByUserId: null, createdAt: at(-3 * hour) },
+      ],
+    }), now, { source: "sqlite", description: "fixture" });
+
+    expect(report.metrics.bySource.signups).toEqual([
+      { source: "unknown", last7Days: 1, previous7Days: 0, allTime: 2 },
+      { source: "direct", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "reddit", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "x", last7Days: 0, previous7Days: 1, allTime: 1 },
+    ]);
+    expect(report.metrics.bySource.workspacesConnected).toEqual([
+      { source: "unknown", last7Days: 2, previous7Days: 0, allTime: 2 },
+      { source: "reddit", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "x", last7Days: 0, previous7Days: 1, allTime: 1 },
+    ]);
+    expect(report.metrics.bySource.workspacesFirstReport).toEqual([
+      { source: "unknown", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "x", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "reddit", last7Days: 0, previous7Days: 0, allTime: 1 },
+    ]);
+    for (const [metric, rows] of [
+      [report.metrics.newSignups, report.metrics.bySource.signups],
+      [report.metrics.workspacesConnected, report.metrics.bySource.workspacesConnected],
+      [report.metrics.workspacesFirstReport, report.metrics.bySource.workspacesFirstReport],
+    ] as const) {
+      expect(rows.reduce((total, row) => total + row.last7Days, 0)).toBe(metric.last7Days);
+      expect(rows.reduce((total, row) => total + row.previous7Days, 0)).toBe(metric.previous7Days);
+      expect(rows.reduce((total, row) => total + row.allTime, 0)).toBe(metric.allTime);
+    }
+    expect(formatFunnelReport(report)).not.toContain("example.test");
+    expect(formatFunnelReport(report)).toContain("Signups by source");
+    expect(formatFunnelReport(report)).toContain("Workspaces that connected an agent, by source");
+    expect(formatFunnelReport(report)).toContain("Workspaces with a first report, by source");
   });
 
   it("measures signup cohorts through the personal workspace or the reporting user", () => {
@@ -149,6 +213,7 @@ describe("funnel formatting and timestamps", () => {
     const text = formatFunnelReport(report);
     expect(text).toContain("North star, weekly active reporting workspaces in the last 7 days: 0");
     expect(text).toContain("New signups");
+    expect(text).toContain("Signups by source\n(none)");
     expect(text).toContain("no test or internal account flag");
     expect(text).not.toContain("email");
   });
@@ -243,17 +308,32 @@ describe("read-only funnel script", () => {
     expect(existsSync(missing)).toBe(false);
   });
 
+  it("explains a missing signup source column", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "monologue-funnel-"));
+    directories.push(directory);
+    const file = path.join(directory, "fixture.db");
+    const setup = createClient({ url: `file:${file}` });
+    await setup.execute('CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "createdAt" DATETIME NOT NULL)');
+    await setup.execute('CREATE TABLE "Workspace" ("id" TEXT PRIMARY KEY, "personalOwnerId" TEXT, "ownerId" TEXT)');
+    await setup.execute('CREATE TABLE "ApiKey" ("workspaceId" TEXT NOT NULL, "createdAt" DATETIME NOT NULL)');
+    await setup.execute('CREATE TABLE "Action" ("workspaceId" TEXT NOT NULL, "reportedByUserId" TEXT, "createdAt" DATETIME NOT NULL)');
+    setup.close();
+    const client = await openFunnelDatabase({ kind: "file", path: file });
+    await expect(loadFunnelInput(client)).rejects.toThrow(/signup attribution migration/);
+    client.close();
+  });
+
   it("prints JSON from the local file when hosted variables are also present", async () => {
     const directory = mkdtempSync(path.join(tmpdir(), "monologue-funnel-"));
     directories.push(directory);
     const file = path.join(directory, "fixture.db");
     const createdAt = new Date(Date.now() - 2 * hour).toISOString().replace("Z", "+00:00");
     const setup = createClient({ url: `file:${file}` });
-    await setup.execute('CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "createdAt" DATETIME NOT NULL)');
-    await setup.execute('CREATE TABLE "Workspace" ("id" TEXT PRIMARY KEY, "personalOwnerId" TEXT)');
+    await setup.execute('CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "createdAt" DATETIME NOT NULL, "signupSource" TEXT)');
+    await setup.execute('CREATE TABLE "Workspace" ("id" TEXT PRIMARY KEY, "personalOwnerId" TEXT, "ownerId" TEXT)');
     await setup.execute('CREATE TABLE "ApiKey" ("workspaceId" TEXT NOT NULL, "createdAt" DATETIME NOT NULL)');
     await setup.execute('CREATE TABLE "Action" ("workspaceId" TEXT NOT NULL, "reportedByUserId" TEXT, "createdAt" DATETIME NOT NULL)');
-    await setup.execute({ sql: 'INSERT INTO "user" ("id", "createdAt") VALUES (?, ?)', args: ["owner", createdAt] });
+    await setup.execute({ sql: 'INSERT INTO "user" ("id", "createdAt", "signupSource") VALUES (?, ?, ?)', args: ["owner", createdAt, "reddit"] });
     await setup.execute({ sql: 'INSERT INTO "Workspace" ("id", "personalOwnerId") VALUES (?, ?)', args: ["personal", "owner"] });
     await setup.execute({ sql: 'INSERT INTO "ApiKey" ("workspaceId", "createdAt") VALUES (?, ?)', args: ["personal", createdAt] });
     await setup.execute({ sql: 'INSERT INTO "Action" ("workspaceId", "reportedByUserId", "createdAt") VALUES (?, ?, ?)', args: ["personal", "owner", createdAt] });
@@ -282,6 +362,9 @@ describe("read-only funnel script", () => {
     expect(report.database.source).toBe("sqlite");
     expect(report.database.description).toContain("hosted database is not used");
     expect(report.metrics.newSignups.last7Days).toBe(1);
+    expect(report.metrics.bySource.signups).toEqual([{ source: "reddit", last7Days: 1, previous7Days: 0, allTime: 1 }]);
+    expect(report.metrics.bySource.workspacesConnected).toEqual([{ source: "reddit", last7Days: 1, previous7Days: 0, allTime: 1 }]);
+    expect(report.metrics.bySource.workspacesFirstReport).toEqual([{ source: "reddit", last7Days: 1, previous7Days: 0, allTime: 1 }]);
     expect(report.metrics.workspacesConnected.last7Days).toBe(1);
     expect(report.metrics.weeklyActiveReportingWorkspaces.last7Days).toBe(1);
     expect(report.northStar).toBe(1);

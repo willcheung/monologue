@@ -36,6 +36,7 @@ describe("workspace migration rollout", () => {
     const { client, run } = await fixture();
     expect(run()).toContain(`Applied ${workspaceMigration}`);
     expect((await client.execute("SELECT id,personalOwnerId FROM Workspace WHERE id='legacy-workspace'")).rows).toMatchObject([{ id: "legacy-workspace", personalOwnerId: "legacy-owner" }]);
+    expect((await client.execute("SELECT signupSource, signupMedium, signupCampaign, signupReferrerHost FROM user WHERE id='legacy-owner'")).rows).toMatchObject([{ signupSource: null, signupMedium: null, signupCampaign: null, signupReferrerHost: null }]);
     expect((await client.execute("SELECT id,personalOwnerId FROM Workspace WHERE id='local'")).rows).toMatchObject([{ id: "local", personalOwnerId: null }]);
     expect((await client.execute('SELECT userId,role FROM WorkspaceMember')).rows).toMatchObject([{ userId: "legacy-owner", role: "owner" }]);
     expect((await client.execute('SELECT id,workspaceId,reportedByUserId FROM Action')).rows).toMatchObject([{ id: "legacy-action", workspaceId: "legacy-workspace", reportedByUserId: "legacy-owner" }]);
