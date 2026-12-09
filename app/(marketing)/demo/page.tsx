@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionDetail } from "@/components/action-detail";
+import { FeedReadback } from "@/components/feed-readback";
 import { FeedTimeline } from "@/components/feed-timeline";
 import { Header } from "@/components/header";
 import { DEMO_FEED_ACTIONS, demoAction } from "@/lib/demo-feed";
+import { demoFeedReadback } from "@/lib/demo-readback";
 import { isCloudMode } from "@/lib/runtime";
 
 // Public sample feed. Do not import the database, auth, or workspace resolvers here.
@@ -30,6 +32,7 @@ export default async function DemoPage({ searchParams }: { searchParams: SearchP
   const cloud = isCloudMode();
   const startHref = cloud ? "/sign-in" : "/feed";
   const startLabel = cloud ? "Sign up" : "Open your feed";
+  const readback = demoFeedReadback(DEMO_FEED_ACTIONS);
 
   return <>
     <Header />
@@ -48,6 +51,7 @@ export default async function DemoPage({ searchParams }: { searchParams: SearchP
         <span>Sample feed</span>
       </div>
       <FeedTimeline actions={[...DEMO_FEED_ACTIONS]} queryString="" basePath="/demo" />
+      <FeedReadback id="demo-readback" lead={readback.lead} question={readback.question} answer={readback.answer} note="Answered from the reports above." />
     </main>
     {detail && <ActionDetail action={detail} closeHref="/demo" />}
   </>;

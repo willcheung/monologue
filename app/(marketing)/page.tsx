@@ -9,6 +9,9 @@ import { Header } from "@/components/header";
 import { RotatingActionHeadline } from "@/components/rotating-action-headline";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { ApiKeyAside } from "@/components/api-key-aside";
+import { FeedReadback } from "@/components/feed-readback";
+import { DEMO_FEED_ACTIONS } from "@/lib/demo-feed";
+import { demoFeedReadback } from "@/lib/demo-readback";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
 import { auth } from "@/lib/auth";
@@ -21,6 +24,8 @@ const examples = [
   { time: "1:17 PM", agent: "Muse · Maya", category: "communication", label: "Communication", verb: "Sent", detail: "Sarah a follow-up email confirming Friday's interview.", system: "Gmail", context: "Job Search" },
   { time: "11:04 AM", agent: "Claude · Cal", category: "calendar", label: "Calendar", verb: "Rescheduled", detail: "the dentist appointment.", system: "Google Calendar", before: "Tuesday · 3:00 PM", after: "Thursday · 11:00 AM" },
 ];
+
+const sampleReadback = demoFeedReadback(DEMO_FEED_ACTIONS);
 
 const crew = [
   { name: "Hermes · Henry", role: "General agent", systems: "GitHub · Vercel", actions: 184 },
@@ -116,6 +121,9 @@ export default async function MarketingPage() {
         <ol><li><span>1</span><div><strong>Choose your agent</strong><p>Follow the steps for the agent you already use.</p></div></li><li><span>2</span><div><strong>{setup.mcpAvailable ? "Approve the MCP connection" : "Approve the connection"}</strong><p>{setup.mcpAvailable ? "Sign in through your agent and approve reading and reporting." : "Use a secure link or your agent's connection settings."}</p></div></li><li><span>3</span><div><strong>See what it reports</strong><p>Actions appear in your private feed.</p></div></li></ol>
         <div className={styles.connectActions}><Link className="primary-button hero-primary" href={startHref}>Get started<ArrowRight size={17} /></Link><AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} /></div>
         {setup.mcpAvailable && <ApiKeyAside />}
+        <div className={styles.readbackSample}>
+          <FeedReadback id="home-readback" lead={sampleReadback.lead} question={sampleReadback.question} answer={sampleReadback.brief} note={<>Answered from the <Link href="/demo">sample feed</Link>.</>} />
+        </div>
       </section>
       <section className="why-section">
         <span className="kicker">Why we made it</span>
