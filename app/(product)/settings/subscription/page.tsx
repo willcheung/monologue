@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { BillingAction, BillingCard, BillingCardUpdate, BillingReturn, BillingUpgrade } from "@/components/subscription-controls";
 import { Header } from "@/components/header";
-import { billingEnabled, INCLUDED_AGENTS, INCLUDED_WORKSPACES, monthlyPrice, subscriptionPlan } from "@/lib/billing-config";
+import { billingEnabled, monthlyPrice, subscriptionPlan } from "@/lib/billing-config";
 import { billingKeys, billingView } from "@/lib/stripe-billing";
 import { getWorkspaceContext } from "@/lib/workspace";
 
@@ -23,7 +23,6 @@ export default async function SubscriptionPage({ searchParams }: {
   const active = billing.paid > 0;
   const plan = subscriptionPlan(billing.status);
   const canManage = plan === "Plus";
-  const hasExtraIncludedAccess = billing.includedAgents > INCLUDED_AGENTS || billing.includedWorkspaces > INCLUDED_WORKSPACES;
   const scheduled = billing.cancelAtPeriodEnd;
   const cancelReview = search.view === "cancel" && canManage && !scheduled;
   const date = billing.paidThrough ? dateLabel(billing.paidThrough) : null;
@@ -71,7 +70,6 @@ export default async function SubscriptionPage({ searchParams }: {
         {keys && active && !pastDue && !scheduled && billing.quantity > billing.billedQuantity && <BillingUpgrade publishableKey={keys.publishable} />}
       </section> : <>
         <p className="workspace-feature-note">{hasEnded && date ? `Plus ended on ${date}. ` : ""}{billing.includedAgents} included agent feeds · {Math.min(billing.workspaces, billing.includedWorkspaces)} of {billing.includedWorkspaces} workspaces used</p>
-        {hasExtraIncludedAccess && <p className="workspace-feature-note">We kept access to the agent feeds and workspaces you already had when billing launched.</p>}
         <section className="billing-panel">
           <h2>Upgrade to Plus</h2>
           <dl className="billing-lines">
