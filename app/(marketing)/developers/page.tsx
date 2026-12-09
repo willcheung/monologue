@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AgentSetupPanel } from "@/components/agent-setup-panel";
 import { Header } from "@/components/header";
+import { actionReportCurl } from "@/lib/action-report-example";
 import { API_KEY_ADVANCED_LABEL, API_KEY_WHEN, PUBLIC_MONOLOGUE_ORIGIN } from "@/lib/setup-prompt";
 import { getSetupContext } from "@/lib/setup-context";
 
@@ -11,20 +12,6 @@ export const metadata: Metadata = {
   title: "Developer docs — Monologue",
   description: "Connect over OAuth MCP. An API key remains available for a self-hosted instance, scripts and cron, or a client without MCP.",
 };
-
-const postExample = `curl https://www.monologue.events/api/actions \\
-  -H "Authorization: Bearer $MONOLOGUE_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "agentName": "Codex",
-    "verb": "pushed",
-    "summary": "Pushed the new homepage to GitHub.",
-    "category": "code",
-    "status": "completed",
-    "system": "GitHub",
-    "externalId": "commit-abc123",
-    "url": "https://github.com/you/repo/commit/abc123"
-  }'`;
 
 const getExample = `curl "https://www.monologue.events/api/actions?agent=Codex&search=homepage" \\
   -H "Authorization: Bearer $MONOLOGUE_API_KEY"`;
@@ -62,7 +49,7 @@ export default async function DevelopersPage() {
       <section className="dev-docs-endpoint">
         <div className="dev-docs-endpoint-heading"><span>POST</span><h2>/api/actions</h2></div>
         <p>Use <code>{`${origin}/api/actions`}</code> (or your self-hosted URL) with <code>Authorization: Bearer &lt;key&gt;</code>. Report a real external action after checking its outcome—not research, drafts, or local development work.</p>
-        <pre><code>{postExample.replaceAll(PUBLIC_MONOLOGUE_ORIGIN, origin)}</code></pre>
+        <pre><code>{actionReportCurl(origin)}</code></pre>
         <p>Required: <code>agentName</code>, <code>verb</code>, <code>summary</code>, <code>category</code>, <code>status</code>, <code>system</code>. Add <code>url</code> as a link to the result, <code>externalId</code> for safe retries, and <code>metadata</code> for extra details. The API returns <code>201</code> and an event <code>id</code>; a repeat <code>externalId</code> returns <code>200</code> with <code>duplicate: true</code>.</p>
         <p>Status is <code>completed</code>, <code>pending</code>, or <code>failed</code>. Categories include <code>communication</code>, <code>calendar</code>, <code>purchase</code>, <code>finance</code>, <code>code</code>, <code>deployment</code>, and <code>other</code>; see the full list in the README. Invalid input returns <code>400</code>; a missing or invalid key returns <code>401</code>.</p>
       </section>

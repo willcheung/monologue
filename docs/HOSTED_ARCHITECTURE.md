@@ -7,6 +7,7 @@ This document is the source of truth for where Monologue code belongs and how th
 Implemented in the application:
 
 - public website at `/` and product feed at `/feed`
+- public sample feed at `/demo`, rendered from a static fixture with no session and no database access
 - single-user and cloud runtime modes
 - workspace-scoped actions and deduplication
 - hashed, revocable cloud agent keys
@@ -67,6 +68,7 @@ Route groups organize code without appearing in public URLs. The application rou
 
 ```text
 /                    marketing homepage
+/demo                public sample feed (static fixture, no session, no database)
 /privacy             hosted-service privacy policy
 /terms               hosted-service terms of service
 /integrations        public agent setup hub
@@ -240,7 +242,7 @@ Security invariants:
 5. The agent creates a short-lived connection request and gives the user an approval link.
 6. The signed-in user approves the named agent. The browser never receives or displays its API key.
 7. Monologue creates a stable Agent identity and a read-and-write key. The agent claims that key once and stores it in its own secure secret store.
-8. The first reported action appears in `/feed`.
+8. The first reported action appears in `/feed`. Until it does, a live connection shows that the agent is waiting to report, rather than the connect prompt.
 
 Manual key creation remains in `/settings/keys` for connectors that cannot complete the automatic flow. Connection requests store only hashed device and approval codes, expire after ten minutes, and create the long-lived key only when the approved agent claims it.
 
@@ -305,6 +307,10 @@ checks reporting after restart in another project. Google sign-in remains a
 separate dedicated-account check. These tests add no production route or
 authentication behavior. See [onboarding verification](ONBOARDING_TESTS.md)
 for commands, isolation and coverage boundaries.
+
+## Weekly operator funnel
+
+`npm run stats:funnel` prints a read-only signup, connection, first-report, and weekly active reporting funnel for the last 7 days, the previous 7 days, and all time. It uses the app’s database selection (`MONOLOGUE_MODE=cloud` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, otherwise the SQLite `DATABASE_URL`) and runs `SELECT` only. Metric definitions and the exact columns are in the [README weekly funnel section](../README.md#weekly-funnel). The schema has no test or internal account flag, so the counts include those rows.
 
 ## Change and release workflow
 

@@ -42,8 +42,12 @@ test("manages each agent’s connections from the roster and keeps setup separat
   await main.getByRole("button", { name: "Create API key" }).click();
   await expect(main.getByText("Your new key")).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "My agents" }).click();
-  await expect(page).toHaveURL(roster);
+  const myAgents = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "My agents" });
+  // A dev-server refresh can swallow the first client navigation after creating a key.
+  await expect(async () => {
+    if (!page.url().includes("/agents?")) await myAgents.click();
+    await expect(page).toHaveURL(roster, { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   const agent = main.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const details = agent.getByText("Connections (1)", { exact: true });
   await details.click();

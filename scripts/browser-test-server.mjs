@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 
@@ -41,6 +41,30 @@ try {
     });
     await db.agent.create({ data: { id: "browser-quiet-agent", workspaceId: "dev-studio", name: "Quiet fixture", connectedByUserId: "dev-owner" } });
     await db.agent.create({ data: { id: "browser-grok-sub-agent", workspaceId: "dev-studio", name: "Grok delegate fixture", platform: "Grok Bot", grokBotIdentity: "browser-grok-identity", connectedByUserId: "dev-owner" } });
+    // Short fixture token on purpose: the privacy check flags long mlg_live_ values.
+    const waitingKey = "browser-waiting-fixture-key";
+    const arrivalKey = "browser-arrival-fixture-key";
+    const future = new Date(Date.now() + 86_400_000);
+    await db.mcpOAuthClient.create({ data: { id: "https://example.test/browser-client", name: "Claude Code", redirectUris: ["http://127.0.0.1/callback"], authMethod: "none" } });
+    await db.workspace.create({ data: { id: "browser-empty", name: "Empty workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
+    await db.agent.create({ data: { id: "browser-empty-agent", workspaceId: "browser-empty", name: "Not yet", connectedByUserId: "dev-owner" } });
+    await db.apiKey.createMany({ data: [
+      { id: "browser-empty-revoked", workspaceId: "browser-empty", agentId: "browser-empty-agent", createdByUserId: "dev-owner", name: "Revoked key", prefix: "fixture-revoked", keyHash: "unused-empty-revoked", scopes: "actions:write actions:read", revokedAt: new Date() },
+      { id: "browser-empty-readonly", workspaceId: "browser-empty", createdByUserId: "dev-owner", name: "Reader", prefix: "fixture-reader", keyHash: "unused-empty-reader", scopes: "actions:read" },
+      { id: "browser-empty-pending", workspaceId: "browser-empty", agentId: "browser-empty-agent", createdByUserId: "dev-owner", name: "Pending MCP", prefix: "OAuth connection", keyHash: "unused-empty-pending", scopes: "actions:write actions:read" },
+    ] });
+    await db.mcpOAuthCode.create({ data: { codeHash: "unused-empty-pending-code", clientId: "https://example.test/browser-client", keyId: "browser-empty-pending", redirectUri: "http://127.0.0.1/callback", challenge: "unused", resource: "http://127.0.0.1/mcp", expiresAt: future } });
+    await db.workspace.create({ data: { id: "browser-waiting", name: "Scout workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
+    await db.agent.create({ data: { id: "browser-waiting-agent", workspaceId: "browser-waiting", name: "Fixture scout", displayName: "Scout", platform: "Codex", connectedByUserId: "dev-owner" } });
+    await db.apiKey.create({ data: { id: "browser-waiting-key", workspaceId: "browser-waiting", agentId: "browser-waiting-agent", createdByUserId: "dev-owner", name: "Fixture scout", prefix: waitingKey.slice(0, 16), keyHash: createHash("sha256").update(waitingKey).digest("hex"), scopes: "actions:write actions:read" } });
+    await db.workspace.create({ data: { id: "browser-arrival", name: "Arrival workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
+    await db.agent.create({ data: { id: "browser-arrival-agent", workspaceId: "browser-arrival", name: "Fixture scout", displayName: "Scout", platform: "Codex", connectedByUserId: "dev-owner" } });
+    await db.apiKey.create({ data: { id: "browser-arrival-key", workspaceId: "browser-arrival", agentId: "browser-arrival-agent", createdByUserId: "dev-owner", name: "Fixture scout", prefix: arrivalKey.slice(0, 16), keyHash: createHash("sha256").update(arrivalKey).digest("hex"), scopes: "actions:write actions:read" } });
+    await db.workspace.create({ data: { id: "browser-waiting-mcp", name: "Claude workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
+    await db.agent.create({ data: { id: "browser-mcp-agent", workspaceId: "browser-waiting-mcp", name: "Claude Code", platform: "Claude Code", connectedByUserId: "dev-owner" } });
+    await db.apiKey.create({ data: { id: "browser-mcp-key", workspaceId: "browser-waiting-mcp", agentId: "browser-mcp-agent", createdByUserId: "dev-owner", name: "Claude Code", prefix: "OAuth connection", keyHash: "unused-browser-mcp-key", scopes: "actions:write actions:read" } });
+    await db.mcpOAuthCode.create({ data: { codeHash: "unused-browser-mcp-code", clientId: "https://example.test/browser-client", keyId: "browser-mcp-key", redirectUri: "http://127.0.0.1/callback", challenge: "unused", resource: "http://127.0.0.1/mcp", expiresAt: future, consumedAt: new Date() } });
+    await db.mcpOAuthToken.create({ data: { accessHash: "unused-browser-mcp-access", refreshHash: "unused-browser-mcp-refresh", clientId: "https://example.test/browser-client", keyId: "browser-mcp-key", resource: "http://127.0.0.1/mcp", expiresAt: future, refreshExpiresAt: future } });
     await db.workspace.create({ data: { id: "browser-legacy", name: "Legacy currency fixture", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
     await db.action.create({ data: { id: "browser-legacy-currency", workspaceId: "browser-legacy", agentName: "Fixture", verb: "Bought", summary: "Legacy currency receipt", category: "purchase", status: "completed", system: "Fixture", value: 1, currency: "123" } });
     await db.workspace.create({ data: { id: "browser-activity", name: "Private activity fixture", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });

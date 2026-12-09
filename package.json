@@ -14,6 +14,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:turso": "node --env-file=.env.local --import tsx scripts/migrate-turso.ts",
     "db:seed": "node --env-file=.env --import tsx prisma/seed.ts",
+    "stats:funnel": "node --import tsx scripts/funnel-stats.ts",
     "db:reset": "prisma migrate reset --force",
     "test:mcp": "vitest run tests/mcp.test.ts",
     "test:libsql": "MCP_TEST_LIBSQL=1 vitest run tests/mcp.test.ts tests/workspaces.test.ts tests/api-routes.test.ts tests/password-auth.test.ts",
