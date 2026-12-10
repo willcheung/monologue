@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check } from "lucide-react";
 import { Header } from "@/components/header";
-import { SiteFooter } from "@/components/site-footer";
 import { billingEnabled, INCLUDED_AGENTS, INCLUDED_WORKSPACES } from "@/lib/billing-config";
 
 export const metadata: Metadata = { title: "Pricing | Monologue", description: "Read your first three agent feeds for free. Unlock extra feeds for $2 per agent each month." };
@@ -55,6 +54,5 @@ export default function PricingPage() {
         </ul>
       </section>
     </main>
-    <SiteFooter />
   </>;
 }

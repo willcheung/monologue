@@ -45,6 +45,10 @@ jobs:
       - name: Install browser runtime
         run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Run billing browser tests
+        run: npm run test:browser -- tests/browser/billing.spec.ts
+        env:
+          MONOLOGUE_BROWSER_BILLING: "1"
       - run: npm run test:browser:auth
       - name: Preserve browser failure evidence
         if: failure()
