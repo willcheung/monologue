@@ -34,7 +34,10 @@ async function fixture() {
 describe("workspace migration rollout", () => {
   it("backfills existing ownership and attribution while preserving receipts and credentials, then safely reruns", async () => {
     const { client, run } = await fixture();
-    expect(run()).toContain(`Applied ${workspaceMigration}`);
+    const output = run();
+    expect(output).toContain(`Applied ${workspaceMigration}`);
+    expect(output).toContain("Applied 20261209000100_agent_deletion");
+    expect((await client.execute('SELECT id,deletedAt,deletedFeedAccess FROM Agent')).rows).toMatchObject([{ id: "legacy-agent", deletedAt: null, deletedFeedAccess: null }]);
     expect((await client.execute("SELECT id,personalOwnerId FROM Workspace WHERE id='legacy-workspace'")).rows).toMatchObject([{ id: "legacy-workspace", personalOwnerId: "legacy-owner" }]);
     expect((await client.execute("SELECT signupSource, signupMedium, signupCampaign, signupReferrerHost FROM user WHERE id='legacy-owner'")).rows).toMatchObject([{ signupSource: null, signupMedium: null, signupCampaign: null, signupReferrerHost: null }]);
     expect((await client.execute("SELECT id,personalOwnerId FROM Workspace WHERE id='local'")).rows).toMatchObject([{ id: "local", personalOwnerId: null }]);

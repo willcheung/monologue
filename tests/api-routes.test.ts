@@ -34,6 +34,7 @@ import { POST as stripeWebhook } from "@/app/api/billing/webhook/route";
 import { dailyWorkspaceReport } from "@/lib/workspace-reports";
 import { feedOptions } from "@/lib/feed-page";
 import { PATCH as rename } from "@/app/api/agents/[agentId]/name/route";
+import { DELETE as deleteAgentRoute } from "@/app/api/agents/[agentId]/route";
 import { readTimeline } from "@/lib/mcp-timeline";
 import { GET as getFeed } from "@/app/api/feed/route";
 import { GET as getActions, POST as postAction } from "@/app/api/actions/route";
@@ -433,6 +434,33 @@ describe("automatic agent connection routes", () => {
 });
 
 
+describe("agent deletion", () => {
+  it("requires the displayed workspace and permission, preserves history, and revokes the agent's key", async () => {
+    const key = await createKey();
+    const agent = await fixture.db.apiKey.findUniqueOrThrow({ where: { id: key.id }, select: { agentId: true } });
+    const id = agent.agentId!;
+    const receipt = await postAction(actionRequest("POST", key.key, report));
+    expect(receipt.status).toBe(201);
+    const savedId = (await receipt.json()).id;
+    const remove = (workspaceId = "route-workspace", site = origin) => deleteAgentRoute(
+      new Request(origin + "/api/agents/" + id, { method: "DELETE", headers: { Origin: site, "x-monologue-workspace": workspaceId } }),
+      { params: Promise.resolve({ agentId: id }) },
+    );
+
+    expect((await remove("foreign-workspace")).status).toBe(403);
+    expect((await remove("route-workspace", "https://different.example.test")).status).toBe(403);
+    fixture.context.mockResolvedValueOnce({ user: { id: "route-outsider" }, workspace: { id: "route-workspace" } });
+    expect((await remove()).status).toBe(403);
+    expect((await remove()).status).toBe(200);
+    expect((await remove()).status).toBe(200);
+    expect((await postAction(actionRequest("POST", key.key, { ...report, externalId: "another" }))).status).toBe(401);
+    expect((await getActions(actionRequest("GET", key.key))).status).toBe(401);
+    expect(await fixture.db.action.findUnique({ where: { id: savedId } })).toMatchObject({ agentId: id });
+    const replacement = await createKey();
+    expect(await fixture.db.apiKey.findUnique({ where: { id: replacement.id } })).not.toMatchObject({ agentId: id });
+  });
+});
+
 describe("hosted billing", () => {
   const owner = "billing-fixture-owner";
   const personal = "billing-fixture-personal";
@@ -510,6 +538,34 @@ describe("hosted billing", () => {
     await fixture.db.billingAccount.update({ where: { userId: owner }, data: { paidThrough: new Date(Date.now() - 1000) } });
     expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(0);
     expect(await fixture.db.action.count({ where: { workspaceId: overflow } })).toBe(1);
+  });
+
+  it("frees an agent's feed slot while keeping reports subject to their original plan access", async () => {
+    const agents = [];
+    for (const index of [0, 1, 2, 3, 4]) {
+      const name = "Retirement fixture " + index;
+      const key = await createWorkspaceAgentApiKey(personal, name, owner);
+      const { agentId } = await fixture.db.apiKey.findUniqueOrThrow({ where: { id: key.id } });
+      await fixture.db.agent.update({ where: { id: agentId! }, data: { feedEligibleAt: new Date(Date.UTC(2026, 0, index + 1)) } });
+      expect((await postAction(actionRequest("POST", key.key, { ...report, system: name }))).status).toBe(201);
+      agents.push(agentId!);
+    }
+
+    await fixture.db.billingAccount.create({ data: { userId: owner, status: "active", quantity: 1, paidThrough: new Date(Date.now() + 60000) } });
+    expect((await (await billingRequest({ action: "refresh" })).json())).toMatchObject({ agents: 5, quantity: 2 });
+    for (const agentId of [agents[3], agents[0]]) {
+      const response = await deleteAgentRoute(
+        new Request(origin + "/api/agents/" + agentId, { method: "DELETE", headers: { Origin: origin, "x-monologue-workspace": personal } }),
+        { params: Promise.resolve({ agentId }) },
+      );
+      expect(response.status).toBe(200);
+    }
+    expect((await (await billingRequest({ action: "refresh" })).json())).toMatchObject({ agents: 3, quantity: 1, billedQuantity: 1 });
+    expect((await readTimeline({ limit: 25 }, personal)).actions).toHaveLength(5);
+    await fixture.db.billingAccount.update({ where: { userId: owner }, data: { status: "canceled" } });
+    expect((await readTimeline({ limit: 25 }, personal)).actions.map(action => action.agentId)).toEqual(expect.arrayContaining([agents[0], agents[4]]));
+    expect((await readTimeline({ limit: 25 }, personal)).actions.map(action => action.agentId)).not.toContain(agents[3]);
+    expect(await fixture.db.action.count({ where: { agentId: { in: agents } } })).toBe(5);
   });
 
   it("preserves prelaunch feeds, workspaces and unattributed history without charging for them", async () => {

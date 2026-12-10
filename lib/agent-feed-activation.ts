@@ -8,7 +8,7 @@ export async function activateAgentFeed(
 ) {
   if (!agentId) return;
   await database.agent.updateMany({
-    where: { id: agentId, workspaceId, feedEligibleAt: null },
+    where: { id: agentId, workspaceId, feedEligibleAt: null, deletedAt: null },
     data: { feedEligibleAt: timestamp },
   });
 }
