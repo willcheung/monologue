@@ -27,6 +27,7 @@ test("shows Pricing in the public header and renders active subscription and can
   await expect(navigation.getByRole("link", { name: "Pricing", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Monologue on GitHub" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Included on both plans" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
 
   await page.getByRole("link", { name: "Get Plus" }).click();
