@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, Bot, Boxes, CalendarDays } from "lucide-react";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { Header } from "@/components/header";
+import { CategoryBar } from "@/components/category-bar";
 import { SketchLedgerChart } from "@/components/sketch-ledger-chart";
 import { StaticShareCard, type ShareCardData } from "@/components/static-share-card";
 import { listAgentSummaries } from "@/lib/agents";
@@ -76,6 +77,34 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
         </section>
       </ActivityMatrix>
 
+      <section className="ledger-mix" aria-labelledby="category-heading">
+        <div>
+          <h2 id="category-heading">Work by category</h2>
+          <p className="activity-help">Completed actions · {ledger.periodLabel}</p>
+        </div>
+        {ledger.categories.length > 0 ? (
+          <ol className="category-bars" role="list">
+            {ledger.categories.map(({ name, count }, index) => {
+              const { emoji, label } = categoryPresentation(name);
+              const filters = new URLSearchParams({
+                workspaceId: context.workspace.id, category: name, status: "completed",
+                from: range.from.toISOString(), to: now.toISOString(),
+              });
+              return (
+                <li key={name}>
+                  <Link href={`/feed?${filters}`} aria-label={`View ${count} completed ${label} ${count === 1 ? "action" : "actions"} in the feed`}>
+                    <span><span aria-hidden="true">{emoji}</span> {label}</span>
+                    <CategoryBar count={count} maximum={ledger.categories[0].count} seed={900 + index} />
+                    <strong>{count}</strong>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <p>No completed actions this week.</p>}
+      </section>
+
       <AgentBriefing key={context.workspace.id} {...briefing} defaultOpen={params.briefing === "weekly"} />
 
       <section className="ledger-highlights" aria-label="Weekly highlights">
@@ -93,11 +122,6 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
           const content = <><AgentAvatar name={agent.name} /><span><strong>{agent.name}</strong><small>{weeklyCount} {weeklyCount === 1 ? "action" : "actions"} this week</small></span></>;
           return <Link key={agent.id} href={`/agents/${agent.id}`}>{content}</Link>;
         })}</div>
-      </section>
-
-      <section className="ledger-mix">
-        <div><span className="kicker">Activity mix</span><h2>What changed</h2></div>
-        <div className="activity-pills">{ledger.categories.map((category) => { const presentation = categoryPresentation(category.name); return <span key={category.name}><i>{presentation.emoji}</i><b>{presentation.label}</b><small>{category.count}</small></span>; })}</div>
       </section>
 
       {ledger.failedAttempts > 0 && <aside className="ledger-failures"><AlertTriangle size={17} /><div><strong>{ledger.failedAttempts} {ledger.failedAttempts === 1 ? "attempt" : "attempts"} didn&apos;t complete</strong><span>Shown separately because they did not result in a confirmed change.</span></div></aside>}

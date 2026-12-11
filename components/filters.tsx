@@ -8,6 +8,15 @@ import { CATEGORIES, STATUSES, categoryPresentation } from "@/lib/constants";
 type Options = { agents: string[]; systems: string[]; projects: string[] };
 type Params = Record<string, string | undefined>;
 
+function DateFilter({ name, value }: { name: "from" | "to"; value?: string }) {
+  const [edited, setEdited] = useState(false);
+  const exactTime = value?.includes("T") && !edited;
+  return <label>{name === "from" ? "From" : "To"}
+    <input type="date" name={exactTime ? undefined : name} defaultValue={value?.slice(0, 10)} onChange={() => setEdited(true)} />
+    {exactTime && <input type="hidden" name={name} value={value} />}
+  </label>;
+}
+
 export function Filters({ workspaceId, params, basePath = "/feed" }: { workspaceId: string; params: Params; basePath?: string }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [failed, setFailed] = useState(false);
@@ -49,8 +58,8 @@ export function Filters({ workspaceId, params, basePath = "/feed" }: { workspace
           <label>System<select name="system" defaultValue={params.system ?? ""}><option value="">All systems</option>{systems.map((x) => <option key={x}>{x}</option>)}</select></label>
           <label>Project<select name="project" defaultValue={params.project ?? ""}><option value="">All projects</option>{projects.map(x => <option key={x}>{x}</option>)}</select></label>
           <label>Status<select name="status" defaultValue={params.status ?? ""}><option value="">All statuses</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label>From<input type="date" name="from" defaultValue={params.from} /></label>
-          <label>To<input type="date" name="to" defaultValue={params.to} /></label>
+          <DateFilter name="from" value={params.from} />
+          <DateFilter name="to" value={params.to} />
           {!options && <div role="status">{failed
             ? <button type="button" onClick={loadOptions}>Retry loading filter choices</button>
             : "Loading filter choices…"}</div>}
