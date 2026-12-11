@@ -24,6 +24,7 @@ const SOURCE_ALIASES: Record<string, string> = {
   producthunt: "producthunt",
   "product-hunt": "producthunt",
   "producthunt.com": "producthunt",
+  share: "share",
 };
 
 const REFERRER_ROOTS: Array<{ source: string; roots: string[] }> = [
@@ -130,14 +131,20 @@ function firstParam(url: URL, name: string) {
   return null;
 }
 
+function landingCampaign(url: URL, source: string | null) {
+  const campaign = normalizeLabel(firstParam(url, "utm_campaign"));
+  if (campaign || source !== "share") return campaign;
+  return normalizeLabel(firstParam(url, "utm_content"));
+}
+
 export function resolveLanding(url: URL, referrer: string | null): SignupTouch {
   const utmSource = firstParam(url, "utm_source");
   const medium = normalizeLabel(firstParam(url, "utm_medium"));
-  const campaign = normalizeLabel(firstParam(url, "utm_campaign"));
   const referrerHost = externalReferrerHost(referrer, url.hostname);
   const utm = labeledSource(utmSource);
   const ref = labeledSource(firstParam(url, "ref"));
   const explicit = utm ?? ref;
+  const campaign = landingCampaign(url, explicit);
   if (explicit) {
     return {
       source: explicit,
