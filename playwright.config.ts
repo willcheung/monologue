@@ -16,6 +16,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "node scripts/browser-test-server.mjs",
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
     url: "http://localhost:3101/feed",
     reuseExistingServer: false,
     timeout: 120_000,

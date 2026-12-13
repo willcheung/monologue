@@ -28,6 +28,8 @@ test("scrolls through a filtered timeline, retries a failed page and keeps loade
   await more.scrollIntoViewIfNeeded();
   await expect(cards).toHaveCount(75);
   await more.scrollIntoViewIfNeeded();
+  // The button changes its accessible name while loading. Wait for the rows themselves.
+  await expect(cards).toHaveCount(4 * 23);
   await expect(more).toHaveCount(0);
   const hrefs = await cards.evaluateAll(links => links.map(link => link.getAttribute("href")));
   // The fixture assigns the 23 odd-numbered actions per week to agent A.
@@ -53,6 +55,9 @@ test("loads workspace filter choices only when the menu opens", async ({ page })
   expect(requests).toHaveLength(0);
   await filters.click();
   await expect(page.getByRole("combobox", { name: "System", exact: true }).locator("option")).toHaveText(["All systems", "Fixture app"]);
+  await expect(page.getByRole("combobox", { name: "Agent", exact: true }).locator("option")).toHaveText([
+    "All agents", "Fixture agent #1", "Fixture agent #2",
+  ]);
   await filters.click();
   await filters.click();
   expect(requests).toHaveLength(1);

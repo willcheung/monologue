@@ -1,15 +1,12 @@
 import "server-only";
-import { workspaceFeedAccess } from "./billing-access";
+import { pageFeedAccess } from "./billing-access";
 import { db } from "./db";
-import { buildWeeklyLedger } from "./ledger";
+import { buildWeeklyLedger, weeklyLedgerBounds } from "./ledger";
 
-export async function getWeeklyLedger(workspaceId: string, now = new Date(), timeZone = "UTC") {
-  // Fetch a slightly wider absolute window, then let the ledger apply the viewer's
-  // calendar-day boundaries. This safely covers every UTC offset.
-  const start = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000);
-  const { where } = await workspaceFeedAccess(workspaceId);
+export async function getWeeklyLedger(workspaceId: string, now = new Date(), timeZone = "UTC", range = weeklyLedgerBounds(now, timeZone)) {
+  const { where } = await pageFeedAccess(workspaceId);
   const actions = await db.action.findMany({
-    where: { ...where, occurredAt: { gte:start, lte:now } },
+    where: { ...where, status: { in: ["completed", "failed"] }, occurredAt: { gte: range.from, lte: now } },
     select: {
       occurredAt: true,
       status: true,

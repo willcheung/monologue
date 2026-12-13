@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CATEGORIES, SOURCES, STATUSES } from "./constants";
+import { currencyCode, isReceiptLink } from "./receipt";
 
 const optionalTrimmed = z.string().trim().min(1).max(500).optional();
 
@@ -16,8 +17,8 @@ export const actionInputSchema = z.object({
   project: optionalTrimmed,
   externalId: optionalTrimmed,
   value: z.number().finite().optional(),
-  currency: z.string().trim().length(3).transform((value) => value.toUpperCase()).optional(),
-  url: z.string().url().max(2048).optional(),
+  currency: z.string().trim().regex(currencyCode, "Use a three-letter currency code.").transform(value => value.toUpperCase()).optional(),
+  url: z.string().trim().url().max(2048).refine(isReceiptLink, "Use an HTTP or HTTPS link without credentials.").optional(),
   source: z.enum(SOURCES).default("self_reported"),
   metadata: z.record(z.string(), z.unknown()).optional(),
   occurredAt: z.string().datetime({ offset: true }).optional(),

@@ -12,7 +12,8 @@ test.beforeAll(async ({ request }) => {
   expect(new URL(response.url()).pathname).toBe("/sign-in");
 });
 test.beforeEach(async ({ page }, testInfo) => {
-  const testIndex = testInfo.title.startsWith("password") ? 1 : testInfo.title.startsWith("denying") ? 2 : 3;
+  const testIndex = testInfo.title.startsWith("password") ? 1 : testInfo.title.startsWith("denying") ? 2 :
+    testInfo.title.startsWith("shared receipt") ? 4 : 3;
   const projectIndex = testInfo.project.name === "mobile" ? 10 : 0;
   // Distinct local clients keep the intentional five-attempt throttle from
   // coupling independent browser scenarios. Vercel IP trust is tested separately.
@@ -128,6 +129,60 @@ test("password sign-in preserves OAuth, explicit consent connects scoped MCP, an
   expect((await context.request.post("/oauth/revoke", { form: { client_id: flow.clientId, token: tokens.refresh_token } })).status()).toBe(200);
   expect((await rpc(context.request, tokens.access_token, "tools/list")).status()).toBe(401);
   expect((await context.request.post("/oauth/token", { form })).status()).toBe(400);
+});
+
+test("shared receipt survives sign-in, keeps its filters and checks membership again", async ({ page }) => {
+  const workspaceId = "browser-password-workspace";
+  for (const path of ["/recap?workspaceId=dev-studio&briefing=weekly", "/agents?workspaceId=dev-studio",
+    "/settings/keys?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
+    const response = await page.request.get(path + "&extra=ignored", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/sign-in?next=" + encodeURIComponent(path));
+  }
+  const filters = new URLSearchParams({ workspaceId, status: "completed", system: "Local fixture", search: "sample document" });
+  const receipt = `/feed?${filters}&action=browser-password-sample`;
+  await page.goto(receipt + "&next=https://example.test&unrelated=ignored");
+  const signInPage = new URL(page.url());
+  expect(signInPage.pathname).toBe("/sign-in");
+  expect(signInPage.searchParams.get("next")).toBe(receipt);
+  await signIn(page);
+  await expect(page).toHaveURL(origin + receipt);
+  await expect(page.getByRole("dialog")).toContainText("Updated a sample document.");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`${origin}/feed?${filters}`);
+  await expect(page.locator(".timeline-event")).toHaveCount(1);
+  for (const path of ["/feed?workspaceId=dev-studio&action=dev-action-alex", "/recap?workspaceId=dev-studio",
+    "/agents?workspaceId=dev-studio", "/settings/keys?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
+    const forbidden = await page.request.get(path);
+    expect(forbidden.status()).toBe(404);
+    expect(await forbidden.text()).not.toContain("Sent the approved proposal");
+  }
+});
+
+test("Google sign-in requests only identity and keeps the receipt available after cancellation", async ({ page }) => {
+  const receipt = "/feed?workspaceId=browser-password-workspace&status=completed&search=sample+document&action=browser-password-sample";
+  // Stop at the provider boundary. No Google account or external navigation is needed.
+  await page.route("https://accounts.google.com/**", route => route.fulfill({ contentType: "text/html", body: "Local provider" }));
+  await page.goto(receipt);
+  await page.waitForLoadState("networkidle");
+  const google = page.getByRole("button", { name: "Continue with Google" });
+  const request = page.waitForRequest(`${origin}/api/auth/sign-in/social`);
+  await google.click();
+  expect((await request).postDataJSON()).toMatchObject({ provider: "google", callbackURL: receipt });
+  await page.waitForURL("https://accounts.google.com/**");
+  const params = new URL(page.url()).searchParams;
+  expect(new Set(params.get("scope")?.split(/\s+/))).toEqual(new Set(["openid", "email", "profile"]));
+  expect(params.get("redirect_uri")).toBe(`${origin}/api/auth/callback/google`);
+  expect(params.get("code_challenge_method")).toBe("S256");
+  expect(params.get("code_challenge")).toBeTruthy();
+  const state = params.get("state");
+  expect(state).toBeTruthy();
+  await page.goto(`/api/auth/callback/google?error=access_denied&state=${encodeURIComponent(state!)}`);
+  const returned = new URL(page.url());
+  expect(returned.pathname).toBe("/sign-in");
+  expect(returned.searchParams.get("next")).toBe(receipt);
+  await expect(google).toBeEnabled();
+  expect((await page.request.get(receipt, { maxRedirects: 0 })).status()).toBe(307);
 });
 
 test("denying consent creates no connection and returns the original state", async ({ page, context }) => {

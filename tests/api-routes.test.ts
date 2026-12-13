@@ -33,6 +33,8 @@ import { POST as billing } from "@/app/api/billing/route";
 import { POST as stripeWebhook } from "@/app/api/billing/webhook/route";
 import { dailyWorkspaceReport } from "@/lib/workspace-reports";
 import { feedOptions } from "@/lib/feed-page";
+import { listRecapAgents } from "@/lib/agents";
+import { getWeeklyLedger } from "@/lib/weekly-ledger";
 import { PATCH as rename } from "@/app/api/agents/[agentId]/name/route";
 import { DELETE as deleteAgentRoute } from "@/app/api/agents/[agentId]/route";
 import { readTimeline } from "@/lib/mcp-timeline";
@@ -171,6 +173,68 @@ describe("agent display names", () => {
 describe("browser timeline pages", () => {
   const feed = (query: string) => getFeed(new Request(`${origin}/api/feed?${query}`));
 
+  it("keeps full daily counts while paging through only failed and pending reports in that window", async () => {
+    fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
+    const now = new Date("2026-03-10T12:00:00Z");
+    const start = new Date(now.getTime() - 86_400_000);
+    const common = { ...report, externalId: null, workspaceId: "route-workspace", occurredAt: start };
+    const attention = Array.from({ length: 27 }, (_, i) => ({
+      ...common, id: `attention-${i}`, status: i % 2 ? "failed" : "pending", reportedByUserId: "route-owner",
+      metadata: { before: "old", after: "new", privateNote: "Only on the receipt" },
+    }));
+    await fixture.db.action.createMany({ data: [
+      ...attention, { ...common, id: "done", reportedByUserId: "route-member" },
+      { ...common, id: "too-early", status: "failed", occurredAt: new Date(+start - 1) },
+      { ...common, id: "too-late", status: "pending", occurredAt: now },
+      { ...common, id: "foreign", status: "failed", workspaceId: "foreign-workspace" },
+    ] });
+    const daily = await dailyWorkspaceReport("route-workspace", now);
+    expect(daily).toMatchObject({ completed: 1, attention: 27, people: 2 });
+    expect(daily.actions).toHaveLength(12);
+    expect(daily.actions[0]).not.toHaveProperty("metadata");
+    const query = new URLSearchParams({ workspaceId: "route-workspace", status: "attention",
+      from: start.toISOString(), to: new Date(+now - 1).toISOString() });
+    const first = await (await feed(query.toString())).json();
+    expect(first.actions).toHaveLength(25);
+    expect(first.actions[0].metadata).toEqual({ before: "old", after: "new" });
+    query.set("cursor", first.nextCursor);
+    const last = await (await feed(query.toString())).json();
+    expect(last.nextCursor).toBeNull();
+    expect([...first.actions, ...last.actions].map(action => action.id).sort()).toEqual(attention.map(row => row.id).sort());
+  });
+
+  it("offers individual agent choices only for accessible reports, including namesakes", async () => {
+    fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
+    for (const person of ["route-owner", "route-member", "route-outsider"]) {
+      const workspaceId = person === "route-outsider" ? "foreign-workspace" : "route-workspace";
+      await fixture.db.agent.create({ data: { id: person, workspaceId, connectedByUserId: person, name: "Codex",
+        actions: { create: { ...report, workspaceId, agentName: "Codex", reportedByUserId: person } } } });
+    }
+    const response = await feed("workspaceId=route-workspace&view=filters");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const options = await response.json();
+    expect(options.agents).toEqual(["Codex"]);
+    expect(options.agentChoices).toEqual([
+      { id: "route-member", label: "Codex · route-member" },
+      { id: "route-owner", label: "Codex · route-owner" },
+    ]);
+    expect((await feed("workspaceId=foreign-workspace&view=filters")).status).toBe(404);
+    const byId = await (await feed("workspaceId=route-workspace&agentId=route-member")).json();
+    expect(byId.actions.map((row: { reportedByUser: { name: string } }) => row.reportedByUser.name)).toEqual(["route-member"]);
+  });
+
+  it("treats date-only bounds as an inclusive UTC day and preserves exact times", async () => {
+    fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
+    const rows = ["2026-10-01T23:59:59.999Z", "2026-10-02T00:00:00Z", "2026-10-02T23:59:59.999Z", "2026-10-03T00:00:00Z"];
+    await fixture.db.action.createMany({ data: rows.map((date, index) => ({
+      ...report, workspaceId: "route-workspace", externalId: null, id: String(index), occurredAt: new Date(date),
+    })) });
+    const day = await (await feed("workspaceId=route-workspace&from=2026-10-02&to=2026-10-02")).json();
+    expect(day.actions.map((row: { id: string }) => row.id)).toEqual(["2", "1"]);
+    const exact = await (await feed("workspaceId=route-workspace&from=2026-10-02&to=2026-10-02T00:00:00Z")).json();
+    expect(exact.actions.map((row: { id: string }) => row.id)).toEqual(["1"]);
+  });
+
   it("continues through tied dates after deletion and insertion, preserving workspace and search", async () => {
     fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
     const common = { ...report, externalId: null, workspaceId: "route-workspace", occurredAt: new Date("2026-01-01Z"), createdAt: new Date("2026-01-02Z") };
@@ -223,7 +287,12 @@ describe("REST action routes", () => {
     expect(await fixture.db.action.count()).toBe(0);
   });
 
-  it.each([{ ...report, summary: "" }, { ...report, workspaceId: "foreign-workspace" }])("rejects invalid or forged payloads without storing them", async input => {
+  it.each([
+    { ...report, summary: "" }, { ...report, workspaceId: "foreign-workspace" },
+    { ...report, currency: "123", value: 1 }, { ...report, currency: "US$" },
+    { ...report, url: "data:text/plain,example" }, { ...report, url: "https://user:pass@example.test/receipt" },
+    { ...report, status: "attention" },
+  ])("rejects invalid or forged payloads without storing them", async input => {
     const key = await createKey();
     const response = await postAction(actionRequest("POST", key.key, input));
     expect(response.status).toBe(400);
@@ -510,7 +579,8 @@ describe("hosted billing", () => {
       const key = await createWorkspaceAgentApiKey(workspaceId, `Billing fixture ${index}`, owner);
       const credential = await fixture.db.apiKey.findUniqueOrThrow({ where: { id: key.id } });
       await fixture.db.agent.update({ where: { id: credential.agentId! }, data: { feedEligibleAt: new Date(Date.UTC(2026, 0, index + 1)) } });
-      const response = await postAction(actionRequest("POST", key.key, { ...report, system: `Fixture system ${index}`, project: `Fixture project ${index}` }));
+      const response = await postAction(actionRequest("POST", key.key, { ...report, system: `Fixture system ${index}`, project: `Fixture project ${index}`,
+        status: index === 3 ? "failed" : "completed" }));
       expect(response.status).toBe(201);
       keys.push(key.key);
     }
@@ -523,14 +593,26 @@ describe("hosted billing", () => {
       .toEqual(["Fixture system 0", "Fixture system 2"]);
     expect((await readTimeline({ limit: 25, system: "Fixture system 3" }, personal)).actions).toEqual([]);
     expect((await (await getFeed(new Request(`${origin}/api/feed?workspaceId=${personal}`))).json()).actions).toHaveLength(2);
-    expect((await feedOptions(personal)).projects).toEqual(["Fixture project 0", "Fixture project 2"]);
-    expect((await dailyWorkspaceReport(personal)).completed).toBe(2);
+    const options = await feedOptions(personal);
+    expect(options.projects).toEqual(["Fixture project 0", "Fixture project 2"]);
+    expect(options.agentChoices.map(choice => choice.label)).toEqual([`Billing fixture 0 · ${owner}`, `Billing fixture 2 · ${owner}`]);
+    expect((await feedOptions(overflow)).agentChoices).toEqual([]);
+    const review = () => getFeed(new Request(`${origin}/api/feed?workspaceId=${personal}&status=attention`)).then(response => response.json());
+    expect((await review()).actions).toEqual([]);
+    const capture = new Date(Date.now() + 1000);
+    expect(await dailyWorkspaceReport(personal, capture)).toMatchObject({ completed: 2, attention: 0 });
+    expect(await getWeeklyLedger(personal, capture)).toMatchObject({ totalChanges: 2, failedAttempts: 0 });
+    expect((await listRecapAgents(personal)).filter(row => row.locked).map(row => row.name)).toEqual(["Billing fixture 3"]);
     await expect(createSharedWorkspace(owner, "Over the free limit")).rejects.toThrow(/your included workspaces/);
 
     await fixture.db.billingAccount.create({ data: {
       userId: owner, status: "active", quantity: 2, paidThrough: new Date(Date.now() + 60000),
     } });
     expect((await readTimeline({ limit: 25 }, personal)).actions).toHaveLength(3);
+    expect((await review()).actions).toHaveLength(1);
+    expect(await dailyWorkspaceReport(personal, capture)).toMatchObject({ completed: 2, attention: 1 });
+    expect(await getWeeklyLedger(personal, capture)).toMatchObject({ totalChanges: 2, failedAttempts: 1 });
+    expect((await listRecapAgents(personal)).some(row => row.locked)).toBe(false);
     expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(1);
     await expect(createSharedWorkspace(owner, "Paid workspace")).resolves.toMatchObject({ ownerId: owner });
     await fixture.db.billingAccount.update({ where: { userId: owner }, data: { cancelAtPeriodEnd: true } });
@@ -631,6 +713,43 @@ describe("hosted billing", () => {
     expect(await fixture.db.billingAccount.findUnique({ where: { userId: owner } })).toMatchObject({ status: "active", quantity: 1, cardLast4: "4242" });
     expect((await billingRequest({ action: "subscribe", quantity: 1 })).status).toBe(409);
     expect(stripeFixture.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechecks paid feed access after signed renewal, duplicate and cancellation events", async () => {
+    const subscription = {
+      id: "sub_renewal", customer: "cus_renewal", status: "past_due", cancel_at_period_end: false,
+      latest_invoice: { status: "open" },
+      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 3600, quantity: 1,
+        price: { id: price, unit_amount: 200, currency: "usd", recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } } }] },
+    };
+    const invoice = { customer: subscription.customer, parent: { subscription_details: { subscription: subscription.id } } };
+    stripeFixture.retrieve.mockResolvedValue(subscription);
+    await fixture.db.billingAccount.create({ data: {
+      userId: owner, stripeCustomerId: subscription.customer, stripeSubscriptionId: subscription.id,
+      status: "active", quantity: 1, paidThrough: new Date(Date.now() - 60_000),
+    } });
+    const key = await createWorkspaceAgentApiKey(overflow, "Renewal agent", owner);
+    expect((await postAction(actionRequest("POST", key.key, report))).status).toBe(201);
+    const expectVisible = async (visible: boolean) => {
+      const response = await getFeed(new Request(`${origin}/api/feed?workspaceId=${overflow}`));
+      expect(response.status).toBe(200);
+      expect((await response.json()).actions).toHaveLength(visible ? 1 : 0);
+      expect((await feedOptions(overflow)).systems).toEqual(visible ? [report.system] : []);
+      expect((await listRecapAgents(overflow)).map(agent => agent.locked)).toEqual([!visible]);
+    };
+    expect((await webhook("invoice.payment_failed", invoice)).status).toBe(200);
+    await expectVisible(false);
+    subscription.status = "active";
+    subscription.latest_invoice.status = "paid";
+    expect((await webhook("invoice.paid", invoice)).status).toBe(200);
+    expect((await webhook("invoice.paid", invoice)).status).toBe(200);
+    await expectVisible(true);
+    subscription.status = "canceled";
+    expect((await webhook("customer.subscription.deleted", subscription)).status).toBe(200);
+    await expectVisible(false);
+    // A late invoice delivery must reconcile with the current canceled subscription.
+    expect((await webhook("invoice.paid", invoice)).status).toBe(200);
+    await expectVisible(false);
   });
 
   it("accepts a fresh upgrade after the prior payment invoice was voided", async () => {

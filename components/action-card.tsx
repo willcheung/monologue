@@ -3,6 +3,9 @@ import Link from "next/link";
 import { AlertCircle, ArrowUpRight, Clock3 } from "lucide-react";
 import { ActionIcon } from "./action-icon";
 import { categoryPresentation } from "@/lib/constants";
+import { formatAmount } from "@/lib/receipt";
+import { knownChange } from "@/lib/timeline";
+import { utcTimeLabel } from "@/lib/use-browser-time";
 
 export type TimelineAction = Pick<Action, "id" | "agentName" | "summary" | "category" | "status" | "system" | "project" | "value" | "currency" | "metadata"> & {
   occurredAt: Date | string;
@@ -10,21 +13,11 @@ export type TimelineAction = Pick<Action, "id" | "agentName" | "summary" | "cate
 };
 
 function timeLabel(date: Date | string, localTime: boolean) {
+  if (!localTime) return utcTimeLabel(new Date(date));
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
-    ...(!localTime && { timeZone: "UTC" }),
   }).format(new Date(date));
-}
-
-function money(value: number, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
-}
-
-function knownChange(metadata: Action["metadata"]) {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const { before, after } = metadata as Record<string, unknown>;
-  return typeof before === "string" && typeof after === "string" ? { before, after } : null;
 }
 
 function summaryWithLeadingAction(summary: string) {
@@ -34,7 +27,7 @@ function summaryWithLeadingAction(summary: string) {
 }
 
 export function ActionCard({ action, queryString = "", basePath = "/feed", localTime = false }: { action: TimelineAction; queryString?: string; basePath?: string; localTime?: boolean }) {
-  const href = `${basePath}?${queryString ? `${queryString}&` : ""}action=${action.id}`;
+  const href = `${basePath}?${queryString ? `${queryString}&` : ""}action=${encodeURIComponent(action.id)}`;
   const category = categoryPresentation(action.category);
   const change = knownChange(action.metadata);
   const exceptionalStatus = action.status === "failed" || action.status === "pending";
@@ -42,7 +35,7 @@ export function ActionCard({ action, queryString = "", basePath = "/feed", local
 
   return (
     <Link href={href} prefetch={false} scroll={false} className="timeline-event">
-      <time className="timeline-time">{timeLabel(action.occurredAt, localTime)}</time>
+      <time className="timeline-time" dateTime={new Date(action.occurredAt).toISOString()}>{timeLabel(action.occurredAt, localTime)}</time>
       <span className={`timeline-node timeline-node-${action.status}`}>
         <ActionIcon category={action.category} />
       </span>
@@ -61,7 +54,7 @@ export function ActionCard({ action, queryString = "", basePath = "/feed", local
           <div className="timeline-meta">
             <span>{action.system}</span>
             {action.project && <><i>·</i><span>{action.project}</span></>}
-            {action.value != null && <><i>·</i><span className="amount">{money(action.value, action.currency ?? "USD")}</span></>}
+            {action.value != null && <><i>·</i><span className="amount">{formatAmount(action.value, action.currency)}</span></>}
           </div>
         </div>
         <ArrowUpRight className="timeline-arrow" size={17} />

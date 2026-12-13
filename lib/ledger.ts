@@ -33,15 +33,22 @@ export function validatedTimeZone(timeZone: string) {
   } catch { return "UTC"; }
 }
 
-export function dayKey(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
+export function createDayKeyFormatter(timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-US", {
     year:"numeric",
     month:"2-digit",
     day:"2-digit",
     timeZone,
-  }).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
-  return `${value("year")}-${value("month")}-${value("day")}`;
+  });
+  return (date: Date) => {
+    const parts = formatter.formatToParts(date);
+    const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value;
+    return `${value("year")}-${value("month")}-${value("day")}`;
+  };
+}
+
+export function dayKey(date: Date, timeZone: string) {
+  return createDayKeyFormatter(timeZone)(date);
 }
 
 export function shiftDayKey(value: string, days: number) {
@@ -60,11 +67,15 @@ function ranked(values: string[]) {
     .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
+export function ledgerAgentKey(id: string | null | undefined, name: string) {
+  return id == null ? `legacy:${name}` : `agent:${id}`;
+}
+
 function rankedAgents(actions: LedgerAction[]) {
   const counts = new Map<string, LedgerAgent>();
   for (const action of actions) {
     const id = action.agentId ?? null;
-    const mapKey = id ?? action.agentName;
+    const mapKey = ledgerAgentKey(id, action.agentName);
     const current = counts.get(mapKey);
     counts.set(mapKey, { id, name:action.agentName, count:(current?.count ?? 0) + 1 });
   }
@@ -72,18 +83,22 @@ function rankedAgents(actions: LedgerAction[]) {
 }
 
 export function buildWeeklyLedger(actions: LedgerAction[], now = new Date(), timeZone = "UTC"): WeeklyLedger {
-  const endKey = dayKey(now, timeZone);
+  const dateKey = createDayKeyFormatter(timeZone);
+  const endKey = dateKey(now);
   const startKey = shiftDayKey(endKey, -6);
-  const inRange = actions.filter((action) => {
-    if (!Number.isFinite(action.occurredAt.getTime()) || action.occurredAt > now) return false;
-    const actionKey = dayKey(action.occurredAt, timeZone);
-    return actionKey >= startKey && actionKey <= endKey;
-  });
-  const completed = inRange.filter((action) => action.status === "completed");
-  const dayCounts = new Map<string, number>();
-  for (const action of completed) {
-    const actionKey = dayKey(action.occurredAt, timeZone);
-    dayCounts.set(actionKey, (dayCounts.get(actionKey) ?? 0) + 1);
+  const completed: LedgerAction[] = [];
+  const byDay = new Map<string, LedgerAction[]>();
+  let failedAttempts = 0;
+  for (const action of actions) {
+    if (!Number.isFinite(action.occurredAt.getTime()) || action.occurredAt > now) continue;
+    const key = dateKey(action.occurredAt);
+    if (key < startKey || key > endKey) continue;
+    if (action.status === "failed") failedAttempts++;
+    if (action.status !== "completed") continue;
+    completed.push(action);
+    const day = byDay.get(key);
+    if (day) day.push(action);
+    else byDay.set(key, [action]);
   }
 
   const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
@@ -94,12 +109,13 @@ export function buildWeeklyLedger(actions: LedgerAction[], now = new Date(), tim
   const days = Array.from({ length: 7 }, (_, index) => {
     const currentKey = shiftDayKey(startKey, index);
     const date = keyDate(currentKey);
+    const day = byDay.get(currentKey) ?? [];
     return {
       key:currentKey,
       weekday:weekday.format(date),
       dateLabel:dateLabel.format(date),
-      count:dayCounts.get(currentKey) ?? 0,
-      agents:rankedAgents(completed.filter((action) => dayKey(action.occurredAt, timeZone) === currentKey)),
+      count:day.length,
+      agents:rankedAgents(day),
     };
   });
   const busiest = [...days].sort((left, right) => right.count - left.count)[0];
@@ -108,7 +124,7 @@ export function buildWeeklyLedger(actions: LedgerAction[], now = new Date(), tim
     periodLabel: `${periodDate.format(keyDate(startKey))}–${periodDate.format(keyDate(endKey))}`,
     snapshotLabel: periodDate.format(keyDate(endKey)),
     totalChanges: completed.length,
-    failedAttempts: inRange.filter((action) => action.status === "failed").length,
+    failedAttempts,
     activeAgents: topAgents.length,
     topAgent: topAgents[0] ?? null,
     topSystem: topSystems[0] ?? null,
@@ -120,21 +136,21 @@ export function buildWeeklyLedger(actions: LedgerAction[], now = new Date(), tim
 }
 
 export function weeklyLedgerBounds(now = new Date(), timeZone = "UTC") {
-  const endKey = dayKey(now, timeZone);
+  const dateKey = createDayKeyFormatter(timeZone);
+  const endKey = dateKey(now);
   const startKey = shiftDayKey(endKey, -6);
-  const clock = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-  function midnight(key: string) {
+  // A local date can start at 01:00 or have two midnights. Find the first
+  // instant whose calendar date has reached the target, across all UTC offsets.
+  function startOfDate(key: string) {
     const target = Date.parse(`${key}T00:00:00Z`);
-    let candidate = target;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const parts = clock.formatToParts(new Date(candidate));
-      const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)!.value;
-      const wallTime = Date.parse(`${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}Z`);
-      const correction = target - wallTime;
-      if (!correction) break;
-      candidate += correction;
+    let low = target - DAY;
+    let high = target + DAY;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (dateKey(new Date(mid)) < key) low = mid;
+      else high = mid;
     }
-    return new Date(candidate);
+    return high;
   }
-  return { from: midnight(startKey), to: new Date(midnight(shiftDayKey(endKey, 1)).getTime() - 1) };
+  return { from: new Date(startOfDate(startKey)), to: new Date(startOfDate(shiftDayKey(endKey, 1)) - 1) };
 }

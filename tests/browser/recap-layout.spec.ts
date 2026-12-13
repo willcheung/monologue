@@ -16,6 +16,8 @@ test("recap pairs the hand-drawn charts on desktop and stacks them on mobile wit
   await expect(month.locator(".activity-sketch path").first()).toBeVisible();
   await expect(week.getByRole("img")).toBeVisible();
   await expect(week.locator(".sketch-count")).toHaveCount(7);
+  // The second agent has one more report. Ranking must not renumber the legend.
+  await expect(week.locator(".sketch-chart-legend span")).toHaveText(["Fixture agent #2", "Fixture agent #1"]);
   await page.evaluate(() => document.fonts.ready);
 
   for (const width of isMobile ? [390, 320] : [1280, 1024, 851, 850, 768]) {

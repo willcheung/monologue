@@ -1,20 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { reportingWorkspace } from "./reporting-workspace";
 
 test("confirms agent deletion, removes its card, and keeps its past reports", async ({ page, baseURL }, testInfo) => {
   const name = "Delete fixture " + testInfo.project.name;
-  // Kept reports must not appear in the shared workspace fixtures used by the other tests.
-  const setup = await page.request.post("/api/workspaces", {
-    headers: { origin: baseURL! }, data: { name },
-  });
-  expect(setup.status()).toBe(201);
-  const { workspace: { id: workspaceId } } = await setup.json();
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, name);
   const summary = name + " reported a change.";
-  const headers = { origin: baseURL!, "x-monologue-workspace": workspaceId };
-  const connection = await page.request.post("/api/keys", { headers, data: { name } });
-  expect(connection.status()).toBe(201);
-  const { key } = await connection.json();
   const report = await page.request.post("/api/actions", {
-    headers: { Authorization: "Bearer " + key.key },
+    headers,
     data: { agentName: name, verb: "Updated", summary, category: "other", status: "completed", system: "Fixture" },
   });
   expect(report.status()).toBe(201);

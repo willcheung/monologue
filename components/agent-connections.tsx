@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE } from "@/lib/agent-scopes";
-import { useBrowserTime } from "@/lib/use-browser-time";
+import { useBrowserTime, utcTimestamp } from "@/lib/use-browser-time";
 
 export type AgentConnectionRecord = {
   id: string;
@@ -23,7 +23,7 @@ const dateOptions: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
   timeZoneName: "short",
 };
-const utcDateFormat = new Intl.DateTimeFormat("en-US", { ...dateOptions, timeZone: "UTC" });
+const utcDateFormat = { format: utcTimestamp };
 // A refresh can replace the disclosure. Remember which ones the person left open.
 const openDisclosures = new Set<string>();
 

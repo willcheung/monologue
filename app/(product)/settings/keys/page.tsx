@@ -1,9 +1,9 @@
 import { billingEnabled } from "@/lib/billing-config";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { AgentSetupForm } from "@/components/agent-setup-form";
 import { Header } from "@/components/header";
 import { isCloudMode } from "@/lib/runtime";
-import { getWorkspaceContext } from "@/lib/workspace";
+import { requireWorkspacePage } from "@/lib/workspace-page";
 import { mcpEnabled, mcpIssuer } from "@/lib/mcp-oauth";
 import { workspaceSetupPrompt } from "@/lib/setup-prompt";
 
@@ -12,12 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AgentKeysPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!isCloudMode()) redirect("/welcome");
   const params = await searchParams;
-  let context = await getWorkspaceContext();
-  if (!context) redirect("/sign-in?next=%2Fsettings%2Fkeys");
-  if (typeof params.workspaceId === "string" && params.workspaceId !== context.workspace.id) {
-    context = await getWorkspaceContext(params.workspaceId);
-    if (!context) notFound();
-  }
+  const context = await requireWorkspacePage("/settings/keys", params.workspaceId);
   const workspaceName = context.workspace.kind === "personal" ? "Personal" : context.workspace.name;
   const mcp = mcpEnabled();
   const setupPrompt = workspaceSetupPrompt({ origin: mcpIssuer(), workspace: { id: context.workspace.id, name: workspaceName }, mcpEnabled: mcp });

@@ -1,6 +1,5 @@
 import { billingEnabled } from "@/lib/billing-config";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { DeleteAgentButton } from "@/components/delete-agent-button";
 import { AgentConnections, type AgentConnectionRecord } from "@/components/agent-connections";
@@ -12,19 +11,14 @@ import { manageableApiKeysWhere } from "@/lib/api-keys";
 import { db } from "@/lib/db";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
-import { getWorkspaceContext } from "@/lib/workspace";
+import { requireWorkspacePage } from "@/lib/workspace-page";
 
 
 export const dynamic = "force-dynamic";
 
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  let context = await getWorkspaceContext();
-  if (!context) redirect("/sign-in?next=%2Fagents");
-  if (typeof params.workspaceId === "string" && params.workspaceId !== context.workspace.id) {
-    context = await getWorkspaceContext(params.workspaceId);
-    if (!context) notFound();
-  }
+  const context = await requireWorkspacePage("/agents", params.workspaceId);
   const workspaceId = context.workspace.id;
   const [agents, connections] = await Promise.all([
     listAgentSummaries(workspaceId),

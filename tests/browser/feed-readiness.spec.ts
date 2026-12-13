@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-
-const arrivalKey = "browser-arrival-fixture-key";
+import { reportingWorkspace } from "./reporting-workspace";
 
 test("distinguishes no connection, a connected agent, and a feed that already has actions", async ({ page }, testInfo) => {
   await page.goto("/feed?workspaceId=browser-empty");
@@ -11,7 +10,10 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await expect(page.getByText("Revoked key")).toHaveCount(0);
   await expect(page.getByText("Reader", { exact: true })).toHaveCount(0);
 
+  const initialPoll = page.waitForResponse(response =>
+    response.url().endsWith("/api/feed?workspaceId=browser-waiting") && response.ok());
   await page.goto("/feed?workspaceId=browser-waiting");
+  expect(await (await initialPoll).json()).toEqual({ actions: [], nextCursor: null });
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toBeVisible();
   await expect(page.getByText("Scout is connected. Nothing has been reported yet.")).toBeVisible();
   await expect(page.getByText("Fixture scout")).toHaveCount(0);
@@ -31,7 +33,7 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   await page.setViewportSize(testInfo.project.name === "desktop" ? { width: 1280, height: 1500 } : { width: 390, height: 1700 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.project.name === "desktop" ? "/opt/cursor/artifacts/feed-waiting-after.png" : "/opt/cursor/artifacts/feed-waiting-mobile.png" });
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("feed-waiting.png") });
 
   await page.goto("/feed?workspaceId=browser-waiting-mcp");
   await expect(page.getByText("Claude Code is connected. Nothing has been reported yet.")).toBeVisible();
@@ -45,7 +47,7 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await expect(page.getByRole("button", { name: "Copy test call" })).toHaveCount(0);
   if (testInfo.project.name === "desktop") {
     await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-    await page.screenshot({ path: "/opt/cursor/artifacts/feed-waiting-mcp.png", fullPage: true });
+    await page.screenshot({ scale: "css", path: testInfo.outputPath("feed-waiting-mcp.png"), fullPage: true });
   }
 
   await page.goto("/feed?workspaceId=dev-studio");
@@ -58,12 +60,12 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toHaveCount(0);
 });
 
-test("switches to the normal feed when the first report arrives", async ({ page, request }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "One posted report is enough to prove the handoff.");
-  await page.goto("/feed?workspaceId=browser-arrival");
+test("switches to the normal feed when the first report arrives", async ({ page, request, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(request, baseURL!, "Arrival " + testInfo.project.name);
+  await page.goto("/feed?workspaceId=" + workspaceId);
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toBeVisible();
   const response = await request.post("/api/actions", {
-    headers: { Authorization: `Bearer ${arrivalKey}` },
+    headers,
     data: {
       agentName: "Scout", verb: "pushed", summary: "Pushed the browser fixture's first report.",
       category: "code", status: "completed", system: "GitHub", externalId: "browser-waiting-first",
@@ -74,5 +76,5 @@ test("switches to the normal feed when the first report arrives", async ({ page,
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "1 action" })).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-  await page.screenshot({ path: "/opt/cursor/artifacts/feed-first-report.png", fullPage: true });
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("feed-first-report.png"), fullPage: true });
 });

@@ -1,33 +1,98 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
-import { CATEGORIES, STATUSES, categoryPresentation } from "@/lib/constants";
+import { useRouter } from "next/navigation";
+import { CATEGORIES, categoryPresentation } from "@/lib/constants";
+import { feedFilters, feedHref, feedStatuses } from "@/lib/feed-query";
+import type { ActionFilters } from "@/lib/actions";
+import { actionDateBounds } from "@/lib/action-dates";
+import type { feedOptions } from "@/lib/feed-page";
+import { useBrowserTime, utcTimestamp } from "@/lib/use-browser-time";
 
-type Options = { agents: string[]; systems: string[]; projects: string[] };
-type Params = Record<string, string | undefined>;
+type Options = Awaited<ReturnType<typeof feedOptions>>;
+type FilterKey = Exclude<keyof ActionFilters, "search">;
 
-function DateFilter({ name, value }: { name: "from" | "to"; value?: string }) {
-  const [edited, setEdited] = useState(false);
-  const exactTime = value?.includes("T") && !edited;
+function statusLabel(status: string) {
+  return status === "attention" ? "Needs attention" : status[0].toUpperCase() + status.slice(1);
+}
+
+function calendarDate(value: string, local: boolean) {
+  if (!value.includes("T") || !local) return value.slice(0, 10);
+  const date = new Date(value);
+  if (!Number.isFinite(+date)) return "";
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+function dateLabel(value: string, local: boolean) {
+  if (!value.includes("T")) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(+date)) return value;
+  if (!local) return utcTimestamp(date);
+  const format = new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+  });
+  return format.format(date);
+}
+
+function DateFilter({ name, value = "" }: { name: "from" | "to"; value?: string }) {
+  const local = useBrowserTime();
+  const [edited, setEdited] = useState<string>();
+  // Exact Recap snapshots must survive other edits. Only a user-picked day expands to local bounds.
+  let bound = edited ?? value;
+  if (edited) {
+    const day = new Date(`${edited}T00:00:00`);
+    // The final hour can repeat. Count up to the first instant of the next day.
+    if (name === "to") day.setTime(day.setHours(24, 0, 0, 0) - 1);
+    if (Number.isFinite(+day)) bound = day.toISOString();
+  }
   return <label>{name === "from" ? "From" : "To"}
-    <input type="date" name={exactTime ? undefined : name} defaultValue={value?.slice(0, 10)} onChange={() => setEdited(true)} />
-    {exactTime && <input type="hidden" name={name} value={value} />}
+    <input type="date" max="9999-12-31" value={edited ?? calendarDate(value, local)} onChange={event => setEdited(event.target.value)} />
+    <input type="hidden" name={name} value={bound} />
   </label>;
 }
 
-export function Filters({ workspaceId, params, basePath = "/feed" }: { workspaceId: string; params: Params; basePath?: string }) {
+function AgentFilter({ choices, params, selectedAgent }: {
+  choices: Options["agentChoices"]; params: ActionFilters; selectedAgent?: string;
+}) {
+  const [selected, setSelected] = useState(params.agentId ? `id:${params.agentId}` : params.agent ? `name:${params.agent}` : "");
+  const items = choices.map(({ id, label }) => ({ value: id ? `id:${id}` : `name:${label}`, label }));
+  if (selected && !items.some(item => item.value === selected)) {
+    items.unshift({ value: selected, label: selectedAgent || params.agent || "Selected agent" });
+  }
+  return <label>Agent
+    <select value={selected} onChange={event => setSelected(event.target.value)}>
+      <option value="">All agents</option>
+      {items.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    {selected && <input type="hidden" name={selected.startsWith("id:") ? "agentId" : "agent"} value={selected.slice(selected.indexOf(":") + 1)} />}
+  </label>;
+}
+
+function choicesWithCurrent(choices: string[] = [], current?: string) {
+  return current && !choices.includes(current) ? [current, ...choices] : choices;
+}
+
+export function Filters({ workspaceId, params, selectedAgent }: {
+  workspaceId: string; params: ActionFilters; selectedAgent?: string;
+}) {
+  const router = useRouter();
+  const local = useBrowserTime();
   const [options, setOptions] = useState<Options | null>(null);
   const [failed, setFailed] = useState(false);
+  const [rangeError, setRangeError] = useState(false);
+  const [open, setOpen] = useState(false);
   const pending = useRef(false);
-  async function loadOptions() {
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  const loadOptions = useCallback(async () => {
     if (options || pending.current) return;
     pending.current = true;
     setFailed(false);
     try {
       const query = new URLSearchParams({ workspaceId, view: "filters" });
-      const response = await fetch(`/api/feed?${query}`);
+      const response = await fetch(`/api/feed?${query}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load filter choices");
       setOptions(await response.json());
     } catch {
@@ -35,37 +100,96 @@ export function Filters({ workspaceId, params, basePath = "/feed" }: { workspace
     } finally {
       pending.current = false;
     }
+  }, [options, workspaceId]);
+
+  // Native details can open before React attaches the toggle listener.
+  const attachMenu = useCallback((element: HTMLDetailsElement | null) => {
+    menu.current = element;
+    if (element?.open) {
+      setOpen(true);
+      void loadOptions();
+    }
+  }, [loadOptions]);
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = new URLSearchParams();
+    new FormData(event.currentTarget).forEach((value, key) => query.set(key, String(value)));
+    const filters = feedFilters(query);
+    const { from, to } = actionDateBounds(filters.from, filters.to);
+    if (from && to && from > to) {
+      setRangeError(true);
+      menu.current!.open = true;
+      return;
+    }
+    setRangeError(false);
+    menu.current!.open = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    router.push(feedHref(workspaceId, filters));
   }
-  // Keep active values selectable while the workspace choices are loading.
-  const agents = options?.agents ?? (params.agent ? [params.agent] : []);
-  const systems = options?.systems ?? (params.system ? [params.system] : []);
-  const projects = options?.projects ?? (params.project ? [params.project] : []);
-  const activeCount = ["agent", "category", "status", "system", "project", "from", "to"].filter((key) => params[key]).length;
+
+  const active: [FilterKey, string][] = [];
+  if (params.agentId) active.push(["agentId", options?.agentChoices.find(item => item.id === params.agentId)?.label || selectedAgent || "Selected agent"]);
+  if (params.agent) active.push(["agent", params.agent]);
+  if (params.category) active.push(["category", categoryPresentation(params.category).label]);
+  if (params.status) active.push(["status", statusLabel(params.status)]);
+  if (params.system) active.push(["system", params.system]);
+  if (params.project) active.push(["project", params.project]);
+  if (params.from) active.push(["from", `From ${dateLabel(params.from, local)}`]);
+  if (params.to) active.push(["to", `To ${dateLabel(params.to, local)}`]);
+  const reset = feedHref(workspaceId);
+
   return (
-    <form className="filters" method="get">
-      {params.workspaceId && <input type="hidden" name="workspaceId" value={params.workspaceId} />}
-      {params.agentId && <input type="hidden" name="agentId" value={params.agentId} />}
+    <form className="filters" method="get" onSubmit={apply} role="search">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
       <div className="search-box">
-        <Search size={18} />
-        <input name="search" defaultValue={params.search} maxLength={300} placeholder="Search actions, agents, systems…" aria-label="Search actions" />
-        {params.search && <Link href={basePath} aria-label="Clear search"><X size={16} /></Link>}
+        <button type="submit" aria-label="Search"><Search size={18} /></button>
+        <input name="search" defaultValue={params.search} maxLength={300} placeholder="Search actions" aria-label="Search actions" />
+        {params.search && <Link href={feedHref(workspaceId, { ...params, search: undefined })} aria-label="Clear search"><X size={16} /></Link>}
       </div>
-      <details className="filter-menu" onToggle={event => { if (event.currentTarget.open) void loadOptions(); }}>
-        <summary><SlidersHorizontal size={17} /> Filters {activeCount > 0 && <b>{activeCount}</b>}</summary>
-        <div className="filter-grid">
-          <label>Agent<select name="agent" defaultValue={params.agent ?? ""}><option value="">All agents</option>{agents.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label>Category<select name="category" defaultValue={params.category ?? ""}><option value="">All categories</option>{CATEGORIES.map((x) => { const item = categoryPresentation(x); return <option key={x} value={x}>{item.emoji} {item.label}</option>; })}</select></label>
-          <label>System<select name="system" defaultValue={params.system ?? ""}><option value="">All systems</option>{systems.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label>Project<select name="project" defaultValue={params.project ?? ""}><option value="">All projects</option>{projects.map(x => <option key={x}>{x}</option>)}</select></label>
-          <label>Status<select name="status" defaultValue={params.status ?? ""}><option value="">All statuses</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
+      <details ref={attachMenu} suppressHydrationWarning className="filter-menu" onToggle={event => {
+        setOpen(event.currentTarget.open);
+        if (event.currentTarget.open) void loadOptions();
+        else setRangeError(false);
+      }}
+        onKeyDown={event => {
+          if (event.key === "Escape") {
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+        <summary><SlidersHorizontal size={17} /> Filters {active.length > 0 && <b>{active.length}</b>}</summary>
+        {open ? <div className="filter-grid">
+          <AgentFilter choices={options?.agentChoices ?? []} params={params} selectedAgent={selectedAgent} />
+          <label>Category<select name="category" defaultValue={params.category ?? ""}><option value="">All categories</option>{CATEGORIES.map(x => {
+            const item = categoryPresentation(x);
+            return <option key={x} value={x}>{item.emoji} {item.label}</option>;
+          })}</select></label>
+          <label>Status<select name="status" defaultValue={params.status ?? ""}><option value="">All statuses</option>{feedStatuses.map(x => <option key={x} value={x}>{statusLabel(x)}</option>)}</select></label>
+          <label>System<select name="system" defaultValue={params.system ?? ""}><option value="">All systems</option>{choicesWithCurrent(options?.systems, params.system).map(x => <option key={x}>{x}</option>)}</select></label>
+          <label>Project<select name="project" defaultValue={params.project ?? ""}><option value="">All projects</option>{choicesWithCurrent(options?.projects, params.project).map(x => <option key={x}>{x}</option>)}</select></label>
           <DateFilter name="from" value={params.from} />
           <DateFilter name="to" value={params.to} />
           {!options && <div role="status">{failed
             ? <button type="button" onClick={loadOptions}>Retry loading filter choices</button>
             : "Loading filter choices…"}</div>}
-          <div className="filter-actions"><button type="submit">Apply filters</button><Link href={basePath}>Clear</Link></div>
-        </div>
+          {rangeError && <p role="alert">Choose an end date on or after the start date.</p>}
+          <div className="filter-actions">
+            <Link href={reset} onClick={() => { menu.current!.open = false; }}>Clear</Link>
+            <button type="submit">Apply filters</button>
+          </div>
+        </div> : <>
+          <span role="status">Loading filter choices…</span>
+          {active.map(([key]) => <input key={key} type="hidden" name={key} value={params[key]} />)}
+        </>}
       </details>
+      {!open && active.length > 0 && <div className="active-filters">
+        {active.map(([key, label]) => <Link key={key} aria-label={`Remove ${key === "agentId" ? "agent" : key} filter`}
+          title={label} href={feedHref(workspaceId, { ...params, [key]: undefined })}>
+          <span>{label}</span><X size={14} />
+        </Link>)}
+        <Link className="clear-filters" href={reset}>Clear all filters</Link>
+      </div>}
     </form>
   );
 }

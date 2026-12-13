@@ -1,4 +1,4 @@
-import { dayKey, keyDate, shiftDayKey, validatedTimeZone, type LedgerAction } from "./ledger";
+import { createDayKeyFormatter, dayKey, keyDate, shiftDayKey, validatedTimeZone, type LedgerAction } from "./ledger";
 
 export const ACTIVITY_DAYS = 28;
 // Fixed bands, shared by the interactive matrix and exported image. Sage is the
@@ -46,6 +46,7 @@ export function activityWindow(now: Date, requestedTimeZone: string) {
 
 export function activityAccumulator(now = new Date(), requestedTimeZone = "UTC") {
   const { timeZone, startKey, endKey } = activityWindow(now, requestedTimeZone);
+  const dateKey = createDayKeyFormatter(timeZone);
   const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const days = Array.from({ length: ACTIVITY_DAYS }, (_, i) => {
     const key = shiftDayKey(startKey, i);
@@ -58,7 +59,7 @@ export function activityAccumulator(now = new Date(), requestedTimeZone = "UTC")
     add(actions: ActivityAction[]) {
       for (const action of actions) {
         if (action.status !== "completed" || action.occurredAt > now || !Number.isFinite(action.occurredAt.getTime())) continue;
-        const key = dayKey(action.occurredAt, timeZone);
+        const key = dateKey(action.occurredAt);
         activeDates.add(key);
         const day = byDate.get(key);
         if (!day) continue;

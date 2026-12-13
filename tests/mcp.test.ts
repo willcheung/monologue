@@ -520,6 +520,25 @@ describe("MCP OAuth and reporting", () => {
     expect((await (await rpc(renewed.access_token, "tools/call", { name: "read_timeline", arguments: {} })).json()).result.isError).toBe(true);
   });
 
+  it("validates receipt amounts and destinations before writing a report", async () => {
+    await fixture.db.workspace.create({ data: { id: "receipt-test", name: "Receipt test", ownerId: "u1" } });
+    const grantInfo = await grant("receipt-test", "u1");
+    const tokens = await exchangeOAuthToken(grantInfo.form);
+    const report = async (fields: object) => (await rpc(tokens.access_token, "tools/call", {
+      name: "report_action", arguments: { verb: "Paid", summary: "Fixture receipt", category: "purchase",
+        status: "completed", system: "Test payments", value: 12.25, ...fields },
+    })).json();
+    const count = await fixture.db.action.count();
+    for (const invalid of [{ currency: "123" }, { url: "file:///tmp/receipt" }, { status: "attention" }]) {
+      const rejected = await report(invalid);
+      expect(rejected.result?.isError || rejected.error).toBeTruthy();
+    }
+    expect(await fixture.db.action.count()).toBe(count);
+    const accepted = await report({ currency: "eur", url: "https://example.test/receipt" });
+    const { id } = reportActionOutputSchema.parse(accepted.result.structuredContent);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id } })).toMatchObject({ currency: "EUR", value: 12.25 });
+  });
+
   it("reads other agents in the same feed with bounded filters and stable pagination", async () => {
     const g = await grant("w1", "u1", "none", "actions:read actions:write"), tokens = await exchangeOAuthToken(g.form);
     expect(tokens.scope).toBe("actions:write actions:read");

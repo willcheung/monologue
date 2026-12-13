@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => ({ db: undefined as unknown as PrismaClient }))
 vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
 vi.mock("server-only", () => ({}));
 import { getWorkspaceInvitationInfo } from "@/lib/workspace-invitation-info";
-import { getAccessibleAgentWorkspaceId, listAgentSummaries, listMyAgentSummaries } from "@/lib/agents";
+import { getAccessibleAgentWorkspaceId, getAgentProfile, listAgentSummaries, listMyAgentSummaries, listRecapAgents } from "@/lib/agents";
 import { acceptWorkspaceInvitation, createSharedWorkspace, ensurePersonalWorkspace, hashInvitation, inviteWorkspaceMember, listWorkspaces, removeWorkspaceMember } from "@/lib/workspace-service";
 import { credentialMembershipValid, workspaceAccess } from "@/lib/workspace-access";
 import { authenticateApiRequest, createWorkspaceAgentApiKey, DEFAULT_AGENT_SCOPES } from "@/lib/api-keys";
@@ -49,6 +49,49 @@ const bearer = (key: string) => new Request("http://localhost/api/actions", { he
 const settings = { emailEnabled: true, slackEnabled: true, slackChannel: "#updates", hour: 9, timeZone: "America/Los_Angeles" };
 
 describe("shared workspaces", () => {
+  it("keeps profile totals, time bounds and a limited receipt preview in the selected workspace", async () => {
+    const owner = await fixture.db.user.create({ data: { id: "profile-owner", name: "Profile owner", email: "profile@example.test", emailVerified: true } });
+    const workspace = await createSharedWorkspace(owner.id, "Profile scope");
+    const agent = await fixture.db.agent.create({ data: {
+      workspaceId: workspace.id, name: "Worker", displayName: "Scout", connectedByUserId: owner.id,
+    } });
+    const other = await ensurePersonalWorkspace(owner.id);
+    expect(await getAgentProfile(other.id, agent.id)).toBeNull();
+    expect(await getAgentProfile(workspace.id, agent.id)).toMatchObject({
+      firstSeen: agent.createdAt, totalActions: 0, lastActive: null, recentActions: [],
+    });
+    const rows = Array.from({ length: 14 }, (_, index) => ({
+      ...report, workspaceId: workspace.id, agentId: agent.id, externalId: null, reportedByUserId: owner.id,
+      occurredAt: new Date(Date.UTC(2025, 1, index + 1)), metadata: { before: "a", after: "b", extra: "detail only" },
+    }));
+    await fixture.db.action.createMany({ data: rows });
+    const profile = await getAgentProfile(workspace.id, agent.id);
+    expect(profile).toMatchObject({ totalActions: 14, firstSeen: rows[0].occurredAt, lastActive: rows[13].occurredAt });
+    expect(profile?.recentActions).toHaveLength(12);
+    expect(profile?.recentActions[0]).toMatchObject({ agentName: "Scout", reportedByUser: { name: owner.name } });
+    expect(profile?.recentActions[0].metadata).toEqual({ before: "a", after: "b" });
+    expect(await listRecapAgents(workspace.id)).toEqual([{ id: agent.id, name: "Scout", connectedByName: owner.name, locked: false }]);
+  });
+
+  it("reads profile dates from reports written as SQLite millisecond timestamps", async () => {
+    const workspace = await createSharedWorkspace("third", "Imported history");
+    const agent = await fixture.db.agent.create({ data: { workspaceId: workspace.id, name: "Imported agent" } });
+    const first = new Date("2025-04-25T04:30:00.123Z");
+    const last = new Date("2025-04-27T11:05:00.456Z");
+    // Native Prisma writes integer dates. Exercise the hosted reader against that same storage format.
+    const writer = new PrismaClient({ datasourceUrl: `file:${path.join(directory, "test.db")}` });
+    try {
+      await writer.action.createMany({ data: [last, first].map((occurredAt, index) => ({
+        ...report, workspaceId: workspace.id, agentId: agent.id, externalId: null, system: `App ${index}`, occurredAt,
+      })) });
+    } finally {
+      await writer.$disconnect();
+    }
+    const profile = await getAgentProfile(workspace.id, agent.id);
+    expect(profile).toMatchObject({ firstSeen: first, lastActive: last, totalActions: 2 });
+    expect(profile?.recentActions.map(action => action.occurredAt)).toEqual([last, first]);
+  });
+
   it("aggregates only the requested workspace, across bounded batches, without private action content", async () => {
     await fixture.db.user.create({ data: { id: "activity-owner", name: "Fixture", email: "activity-owner@example.test", emailVerified: true } });
     const workspace = await createSharedWorkspace("activity-owner", "Activity test");
