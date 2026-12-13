@@ -133,7 +133,7 @@ test("password sign-in preserves OAuth, explicit consent connects scoped MCP, an
 test("shared receipt survives sign-in, keeps its filters and checks membership again", async ({ page }) => {
   const workspaceId = "browser-password-workspace";
   for (const path of ["/recap?workspaceId=dev-studio&briefing=weekly", "/agents?workspaceId=dev-studio",
-    "/settings/keys?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
+    "/settings/keys?workspaceId=dev-studio", "/settings/workspace?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
     const response = await page.request.get(path + "&extra=ignored", { maxRedirects: 0 });
     expect(response.status()).toBe(307);
     expect(response.headers().location).toBe("/sign-in?next=" + encodeURIComponent(path));
@@ -151,11 +151,38 @@ test("shared receipt survives sign-in, keeps its filters and checks membership a
   await expect(page).toHaveURL(`${origin}/feed?${filters}`);
   await expect(page.locator(".timeline-event")).toHaveCount(1);
   for (const path of ["/feed?workspaceId=dev-studio&action=dev-action-alex", "/recap?workspaceId=dev-studio",
-    "/agents?workspaceId=dev-studio", "/settings/keys?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
+    "/agents?workspaceId=dev-studio", "/settings/keys?workspaceId=dev-studio", "/settings/workspace?workspaceId=dev-studio", "/agents/dev-alex-agent?action=dev-action-alex"]) {
     const forbidden = await page.request.get(path);
     expect(forbidden.status()).toBe(404);
     expect(await forbidden.text()).not.toContain("Sent the approved proposal");
   }
+});
+
+test("only a signed-in owner can delete a workspace, even with a valid reporting key", async ({ page, request }, testInfo) => {
+  const client = testInfo.project.name === "mobile" ? "198.51.100.16" : "198.51.100.6";
+  const login = await page.request.post("/api/auth/sign-in/email", {
+    headers: { origin, "x-forwarded-for": client }, data: { email: "hydration@example.test", password },
+  });
+  expect(login.status()).toBe(200);
+  const name = "Temporary team " + testInfo.project.name;
+  const { workspaceId, headers } = await reportingWorkspace(page.request, origin, name);
+  const unauthorized = await request.delete("/api/workspaces", {
+    headers: { ...headers, origin, "x-monologue-workspace": workspaceId }, data: { confirmation: name },
+  });
+  expect(unauthorized.status()).toBe(401);
+  expect((await request.get("/api/actions", { headers })).status()).toBe(200);
+
+  await page.goto("/workspaces");
+  await page.getByRole("button", { name: "More actions for " + name }).click();
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill(name);
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toHaveCount(0);
+  expect((await request.get("/api/actions", { headers })).status()).toBe(401);
+  expect((await page.request.get("/settings/workspace?workspaceId=" + workspaceId)).status()).toBe(404);
+  expect((await page.request.get("/feed?workspaceId=" + workspaceId)).status()).toBe(404);
+  expect((await page.request.get("/workspaces", { maxRedirects: 0 })).status()).toBe(200);
 });
 
 test("Google sign-in requests only identity and keeps the receipt available after cancellation", async ({ page }) => {

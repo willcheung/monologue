@@ -94,3 +94,40 @@ test("uses Stripe’s card widget and submits without leaving Subscription", asy
   await expect(page).toHaveURL("/settings/subscription");
   expect(requests).toEqual(["subscribe", "refresh"]);
 });
+
+test("deleting a workspace frees its slot and keeps subscription settings intact", async ({ page, context, baseURL }, testInfo) => {
+  const billingCalls: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/billing") billingCalls.push(request.method());
+  });
+  await page.goto("/workspaces");
+  await page.getByRole("button", { name: "More actions for Studio team" }).click();
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Your subscription won’t change.");
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/Deletion is permanent.*Your subscription won’t change\./);
+  await page.keyboard.press("Escape");
+
+  const account = testInfo.project.name === "mobile" ? "dev-leo" : "dev-sam";
+  await context.addCookies([{ name: "monologue-dev-user", value: account, url: baseURL! }]);
+  const name = "Team on Free";
+  const created = await page.request.post("/api/workspaces", { data: { name } });
+  expect(created.status()).toBe(201);
+  const { workspace } = await created.json();
+  await page.goto("/workspaces");
+  await expect(page.getByText(/2 of 2 owned workspaces used/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Review upgrade" })).toBeVisible();
+  await page.getByRole("button", { name: "More actions for " + name }).click();
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).not.toContainText("Your subscription won’t change.");
+  await modal.getByRole("textbox").fill(name);
+  await modal.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText(/1 of 2 owned workspaces used/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create workspace" })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Agent feed", exact: true })).toHaveAttribute("href", "/feed?workspaceId=" + account + "-personal");
+  await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await expect(page.getByLabel("Switch workspace").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByLabel("Switch workspace").getByRole("button", { name: /Personal/ })).toHaveAttribute("aria-current", "true");
+  expect((await page.request.post("/api/workspaces/select", { data: { workspaceId: workspace.id } })).status()).toBe(403);
+  expect(billingCalls).toEqual([]);
+});

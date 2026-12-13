@@ -2,7 +2,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { getWorkspaceContext } from "./workspace";
 
-type WorkspacePage = "/feed" | "/recap" | "/agents" | `/agents/${string}` | "/settings/keys";
+type WorkspacePage = "/feed" | "/recap" | "/agents" | `/agents/${string}` | "/settings/keys" | "/settings/workspace";
 
 // A shared link identifies a destination. Resolve its membership again after sign-in.
 export async function requireWorkspacePage(
