@@ -13,16 +13,17 @@ function dateParts(dateValue: Date | string, localTime: boolean) {
 
 function calendarLabel(dateValue: Date | string, localTime: boolean) {
   const { date, key, day } = dateParts(dateValue, localTime);
-  const now = new Date();
-  const today = dateParts(now, localTime);
-  const yesterdayDate = localTime
-    ? new Date(today.year, today.monthIndex, today.day - 1)
-    : new Date(Date.UTC(today.year, today.monthIndex, today.day - 1));
-  const yesterday = dateParts(yesterdayDate, localTime);
   const timeZone = localTime ? undefined : "UTC";
   const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone }).format(date).toUpperCase();
   const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone }).format(date).toUpperCase();
-  const relative = key === today.key ? "TODAY" : key === yesterday.key ? "YESTERDAY" : weekday;
+  // A response delivered across midnight must still match the first client render.
+  let relative = weekday;
+  if (localTime) {
+    const today = dateParts(new Date(), true);
+    const yesterday = dateParts(new Date(today.year, today.monthIndex, today.day - 1), true);
+    if (key === today.key) relative = "TODAY";
+    else if (key === yesterday.key) relative = "YESTERDAY";
+  }
   const accessible = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone }).format(date);
   return { month, day, relative, accessible };
 }
@@ -39,10 +40,11 @@ export function FeedTimeline({ actions, queryString, basePath = "/feed" }: { act
   }
 
   return <section className="feed" aria-label="Agent actions">
-    {Array.from(groups.entries()).map(([key, group]) => {
+    {Array.from(groups.values()).map(group => {
       const label = calendarLabel(group.date, localTime);
-      return <div className="day-group" key={key}>
-        <div className="calendar-day" aria-label={label.accessible}><span>{label.month}</span><strong>{label.day}</strong><small>{label.relative}</small></div>
+      // Keep the links mounted when the same group acquires a different local date.
+      return <div className="day-group" key={group.actions[0].id}>
+        <div className="calendar-day" role="heading" aria-level={basePath.startsWith("/agents/") ? 3 : 2} aria-label={label.accessible}><span>{label.month}</span><strong>{label.day}</strong><small>{label.relative}</small></div>
         <div className="action-list">{group.actions.map((action) => <ActionCard key={action.id} action={action} queryString={queryString} basePath={basePath} localTime={localTime} />)}</div>
       </div>;
     })}

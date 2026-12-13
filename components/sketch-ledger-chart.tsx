@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import rough from "roughjs";
 import { agentColor } from "@/lib/agent-colors";
+import { ledgerAgentKey } from "@/lib/ledger";
 
 type AgentCount = { id?: string | null; name: string; count: number };
 type Day = { key: string; weekday: string; dateLabel: string; count: number; agents: AgentCount[] };
@@ -15,6 +16,7 @@ export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; 
     if (!svg) return;
     svg.replaceChildren();
     const chart = rough.svg(svg);
+    const colors = new Map(agents.map((agent, index) => [ledgerAgentKey(agent.id, agent.name), agentColor(index)]));
     const max = Math.max(1, ...days.map((day) => day.count));
     const baseline = 184;
     const plotHeight = 138;
@@ -32,8 +34,7 @@ export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; 
       } else {
         day.agents.forEach((agent, segmentIndex) => {
           const height = agent.count / max * plotHeight;
-          const colorIndex = agents.findIndex((item) => (item.id ?? item.name) === (agent.id ?? agent.name));
-          const color = agentColor(colorIndex);
+          const color = colors.get(ledgerAgentKey(agent.id, agent.name));
           svg.appendChild(chart.rectangle(x, bottom - height, barWidth, height + .5, {
             fill:color,
             fillStyle:"hachure",
@@ -75,6 +76,6 @@ export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; 
 
   return <div className="sketch-ledger-chart">
     <svg ref={svgRef} viewBox="0 0 350 240" role="img" aria-label={`Hand-drawn completed actions by agent and day from ${periodLabel}`} />
-    <div className="sketch-chart-legend">{agents.map((agent, index) => <span key={agent.id ?? agent.name}><i style={{ background:agentColor(index) }} />{agent.name}</span>)}</div>
+    <div className="sketch-chart-legend">{agents.map((agent, index) => <span key={ledgerAgentKey(agent.id, agent.name)}><i style={{ background:agentColor(index) }} />{agent.name}</span>)}</div>
   </div>;
 }

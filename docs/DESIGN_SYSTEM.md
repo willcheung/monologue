@@ -17,6 +17,7 @@ Use this guide for every user-facing addition. Monologue Agent Feed is a warm, c
 - Muted text: `--muted` (`#75736c`)
 - Dividers: `--line` (`#e8e5dd`)
 - Accent: `--accent` coral (`#ff6b45`)
+- Use the darker coral `--accent-ink` (`#b64224`) for small text on paper and `#66635d` for muted text on tinted product panels. Keep category labels and status text at least 10px.
 - Positive accent: `--sage` (`#617a67`)
 - Body and data: `--font-sans`
 - Headlines, brand moments, primary verbs, and playful labels: `--font-display` (Gaegu)
@@ -37,6 +38,8 @@ The current feed is the canonical action presentation. A timeline includes:
 - a bordered surface only for a meaningful change comparison, failure, or pending result.
 
 Use the same category emoji and color mapping everywhere by going through `categoryPresentation` and `ActionIcon`. Do not let an agent choose visual formatting through its summary.
+
+Keep filter choices inline so they never cover the results. Show applied filters with individual remove controls. Clearing the search preserves the other filters. **Needs attention** groups failed and pending reports without assuming they remain unresolved. The receipt drawer keeps keyboard focus inside, closes on Escape and returns focus to the action that opened it. Copying a receipt link leaves out the sender’s search and filters.
 
 ## Type hierarchy
 

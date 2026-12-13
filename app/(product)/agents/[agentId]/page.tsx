@@ -1,4 +1,4 @@
-import { workspaceFeedAccess } from "@/lib/billing-access";
+import { pageFeedAccess } from "@/lib/billing-access";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -12,6 +12,8 @@ import { getAccessibleAgentWorkspaceId, getAgentProfile } from "@/lib/agents";
 import { categoryPresentation } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { getWorkspaceContext } from "@/lib/workspace";
+import { requireWorkspacePage } from "@/lib/workspace-page";
+import { detailFields } from "@/lib/timeline";
 
 export const dynamic = "force-dynamic";
 
@@ -24,16 +26,20 @@ function dateLabel(value: Date | null) {
 }
 
 export default async function AgentProfilePage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
-  let context = await getWorkspaceContext();
-  if (!context) redirect("/sign-in");
-  const { agentId } = await params;
+  const [{ agentId }, rawSearch] = await Promise.all([params, searchParams]);
+  const actionId = Array.isArray(rawSearch.action) ? rawSearch.action[0] : rawSearch.action;
+  const basePath = `/agents/${encodeURIComponent(agentId)}` as const;
+  let context = await requireWorkspacePage(basePath, undefined, { action: actionId });
   if (context.user) {
     const workspaceId = await getAccessibleAgentWorkspaceId(context.user.id, agentId);
     if (!workspaceId) notFound();
-    context = await getWorkspaceContext(workspaceId);
-    if (!context) notFound();
+    if (workspaceId !== context.workspace.id) {
+      const selected = await getWorkspaceContext(workspaceId);
+      if (!selected) notFound();
+      context = selected;
+    }
   }
-  const access = await workspaceFeedAccess(context.workspace.id);
+  const access = await pageFeedAccess(context.workspace.id);
   const agent = access.accessFor(agentId) === "locked" ? await db.agent.findFirst({
     where: { id: agentId, workspaceId: context.workspace.id, deletedAt: null }, select: { feedEligibleAt: true },
   }) : null;
@@ -42,11 +48,8 @@ export default async function AgentProfilePage({ params, searchParams }: { param
   }
   const profile = await getAgentProfile(context.workspace.id, agentId);
   if (!profile) notFound();
-  const rawSearch = await searchParams;
-  const actionId = Array.isArray(rawSearch.action) ? rawSearch.action[0] : rawSearch.action;
-  const detail = actionId ? await db.action.findFirst({ where: { id: actionId, AND: [access.where, { agentId }] } }) : null;
+  const detail = actionId ? await db.action.findFirst({ where: { id: actionId, AND: [access.where, { agentId }] }, select: detailFields }) : null;
   const description = profile.description ?? `${profile.platform ?? profile.name} agent with a track record in your Monologue Agent Feed.`;
-  const basePath = `/agents/${profile.id}`;
   const profileShareData: ShareCardData = {
     kind:"profile",
     snapshotLabel:dateLabel(new Date()),
@@ -85,6 +88,6 @@ export default async function AgentProfilePage({ params, searchParams }: { param
 
       <section className="agent-recent"><div className="agent-recent-heading"><div><span className="kicker">Recent activity</span><h2>Latest changes</h2><p>The 12 most recent actions from this agent.</p></div>{context.user ? <WorkspaceActivityButton workspaceId={context.workspace.id} agentId={profile.id} /> : <Link href={`/feed?agentId=${encodeURIComponent(profile.id)}`}>View all activity</Link>}</div>{profile.recentActions.length > 0 ? <FeedTimeline actions={profile.recentActions} queryString="" basePath={basePath} /> : <div className="empty"><h2>No actions yet</h2><p>This agent’s reported changes will appear here.</p></div>}</section>
     </main>
-    {detail && <ActionDetail action={{ ...detail, agentName: profile.name }} closeHref={basePath} />}
+    {detail && <ActionDetail action={{ ...detail, agentName: profile.name }} workspaceId={context.workspace.id} closeHref={basePath} />}
   </>;
 }

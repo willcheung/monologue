@@ -2,6 +2,36 @@ import { expect, test } from "@playwright/test";
 
 test.skip(process.env.MONOLOGUE_BROWSER_BILLING !== "1", "Requires the isolated billing UI fixture");
 
+// Navigating to a free plan can load the widget before a payment is attempted.
+// Every billing scenario uses the fixture, including the account-switch test.
+test.beforeEach(async ({ page }) => {
+  await page.route("https://js.stripe.com/**", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.Stripe = () => ({
+      _registerWrapper() {},
+      elements: () => ({
+        submit: async () => ({}),
+        create: () => {
+          let ready;
+          let field;
+          return {
+            on(type, handler) { if (type === 'ready') ready = handler; },
+            mount(target) {
+              field = document.createElement('p');
+              field.textContent = 'Stripe card widget fixture';
+              target.appendChild(field);
+              ready?.();
+            },
+            destroy() { field?.remove(); },
+          };
+        },
+      }),
+      confirmPayment: async () => ({paymentIntent: {status: 'succeeded'}}),
+    });
+    window.Stripe.version = "endive";`,
+  }));
+});
+
 test("opens Subscription from Workspaces and shows the signed-in account's plan", async ({ page, context, baseURL }) => {
   await page.goto("/agents?workspaceId=dev-studio");
   const openWorkspaces = page.getByRole("button", { name: "Workspaces", exact: true });
@@ -47,30 +77,6 @@ test("shows Pricing in the public header and renders active subscription and can
 test("uses Stripe’s card widget and submits without leaving Subscription", async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: "monologue-dev-user", value: "dev-maya", url: baseURL! }]);
   const requests: string[] = [];
-  await page.route("https://js.stripe.com/**", route => route.fulfill({
-    contentType: "application/javascript",
-    body: `window.Stripe = () => ({
-      _registerWrapper() {},
-      elements: () => ({
-        submit: async () => ({}),
-        create: () => {
-          let ready;
-          let field;
-          return {
-            on(type, handler) { if (type === 'ready') ready = handler; },
-            mount(target) {
-              field = document.createElement('p');
-              field.textContent = 'Stripe card widget fixture';
-              target.appendChild(field);
-              ready?.();
-            },
-            destroy() { field?.remove(); },
-          };
-        },
-      }),
-      confirmPayment: async () => ({paymentIntent: {status: 'succeeded'}}),
-    });`,
-  }));
   await page.route("**/api/billing", route => {
     const data = route.request().postDataJSON();
     requests.push(data.action);

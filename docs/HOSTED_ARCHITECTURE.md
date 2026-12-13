@@ -233,6 +233,9 @@ Security invariants:
 - Store only an API-key hash and a non-secret display prefix; show the raw key once.
 - Include `workspaceId` in action deduplication and relevant indexes.
 - Scope action lists, searches, filter options, counts, and detail lookups to the workspace.
+- Resolve explicit product links against current membership. Sign-in returns to the requested page with its recognized query parameters. A copied receipt link contains only the workspace and action IDs. Inaccessible workspaces return 404, and an inaccessible receipt reveals no details.
+- Keep browser feed filters and pagination in the displayed workspace, even when a second tab changes the workspace cookie. Browser lists expose only the string `before` and `after` comparison from action metadata. The selected receipt can show the full metadata.
+- Server components may share a feed access decision during one request. Check access independently for each API request, mutation and activity read transaction.
 - Do not seed demo records into customer workspaces.
 
 ## Sign-up and installation flow
@@ -358,7 +361,9 @@ Owners manage invitations, members, and report settings. Members see the shared 
 
 Removing a member revokes their workspace credentials and approved connection claims while preserving action history and original person attribution. REST/MCP credentials and OAuth code/refresh exchange check current membership. Same-named assistants are resolved by workspace and connecting person. Retry deduplication uses stable agent identity when present; legacy name-based uniqueness applies only to actions without an agent ID.
 
-Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces and completed/attention counts. Paid controls and delivery settings are absent from the product UI. The existing report-settings persistence and entitlement helpers remain dormant for compatibility; they do not connect providers, start a scheduler or send messages. Report aggregation does not add activity events or change agent reporting behavior.
+Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces. The daily report aggregates all visible rows by person and status and reads the newest 12 summaries in the same transaction. Links to the full list and individual totals use the same 24-hour window, ending just before the capture time. The feed’s `attention` filter includes pending and failed reports. The reporting API still accepts only `completed`, `pending` and `failed`.
+
+The existing report-settings persistence and entitlement helpers remain dormant for compatibility. They do not connect providers, start a scheduler or send messages. Report aggregation does not add activity events or change agent reporting behavior.
 
 Recap generates copyable weekly briefing, project catch-up and coordination-check prompts for the displayed workspace and the same seven calendar days, including timezone and daylight-saving boundaries. Every prompt includes this instance's MCP setup, reuses an existing connection when available, and uses the same combined read-and-write setup prompt if missing. The agent handles connection setup through its supported secure flow; the UI has no separate connection checklist and does not preflight a browser account's connection inventory. Disabled MCP instructs the agent to stop and ask for instance setup. Each prompt requests paginated read_timeline results, scoped report links and a distinction between reported facts and inferences. Supporting links carry an explicit workspace ID resolved against current membership. Older `/reports` links forward their workspace to Recap’s daily section, where membership is checked before any report query. Recap also checks explicit workspace links against current membership. Old weekly-briefing feed links redirect to Recap. Prompt copying does not authorize reading or execute work.
 

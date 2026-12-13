@@ -85,6 +85,8 @@ test("members can see their own connections and cannot revoke a teammate’s con
 });
 
 test("uses UTC when the browser cannot identify its local time zone", async ({ page }) => {
+  const hydrationErrors: string[] = [];
+  page.on("pageerror", error => { if (/hydrat/i.test(error.message)) hydrationErrors.push(error.message); });
   await page.addInitScript(() => {
     const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
     Intl.DateTimeFormat.prototype.resolvedOptions = function () {
@@ -101,4 +103,5 @@ test("uses UTC when the browser cannot identify its local time zone", async ({ p
   await alex.getByText("Connections (2)", { exact: true }).click();
   await expect(alex.getByText(/Last used/).locator("time")).toHaveText(/8:30 PM UTC$/);
   await expect(alex.locator('time[datetime="2026-07-20T20:30:00.000Z"]')).toHaveText(/8:30 PM UTC$/);
+  expect(hydrationErrors).toEqual([]);
 });

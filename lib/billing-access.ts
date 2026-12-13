@@ -1,4 +1,5 @@
 import type { BillingAccount, Prisma } from "@prisma/client";
+import { cache } from "react";
 import { billingEnabled, INCLUDED_AGENTS, INCLUDED_WORKSPACES } from "./billing-config";
 import { db } from "./db";
 
@@ -36,6 +37,10 @@ export type WorkspaceFeedAccess = {
   locked: boolean;
   accessFor: (agentId: string, eligible?: boolean) => AgentFeedAccess | undefined;
 };
+
+// Server components rendering the same workspace share one decision for this
+// request only. Writes, transactions and API handlers always check independently.
+export const pageFeedAccess = cache((workspaceId: string) => workspaceFeedAccess(workspaceId));
 
 export async function workspaceFeedAccess(workspaceId: string, database: BillingDatabase = db): Promise<WorkspaceFeedAccess> {
   if (!billingEnabled()) return { where: { workspaceId }, locked: false, accessFor: () => undefined };

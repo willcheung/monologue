@@ -1,10 +1,11 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { workspaceFeedAccess } from "./billing-access";
+import { pageFeedAccess, workspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { listWorkspaces } from "./workspace-service";
 
 import { agentDisplayName } from "./agent-names";
+import { knownChange, timelineFields } from "./timeline";
 import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
 
@@ -117,6 +118,26 @@ export async function listAgentSummaries(workspaceId: string) {
   return agentSummariesForWorkspaces([workspaceId]);
 }
 
+// Recap already has the weekly counts. Avoid reading every agent's full
+// history, connections and system breakdown just to label its profile link.
+export async function listRecapAgents(workspaceId: string) {
+  const [agents, access] = await Promise.all([
+    db.agent.findMany({
+      where: { workspaceId, deletedAt: null },
+      select: {
+        id: true, name: true, displayName: true, feedEligibleAt: true,
+        connectedByUser: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    pageFeedAccess(workspaceId),
+  ]);
+  return agents.map(agent => ({
+    id: agent.id, name: agentDisplayName(agent), connectedByName: agent.connectedByUser?.name,
+    locked: access.accessFor(agent.id, agent.feedEligibleAt !== null) === "locked",
+  }));
+}
+
 export async function listMyAgentSummaries(userId: string) {
   const workspaces = await listWorkspaces(userId);
   return agentSummariesForWorkspaces(workspaces.map(workspace => workspace.id), userId);
@@ -225,18 +246,18 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
   });
   if (!agent) return null;
 
-  const access = await workspaceFeedAccess(workspaceId);
+  const access = await pageFeedAccess(workspaceId);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const where = { AND: [access.where, { agentId }] };
-  const [totalActions, actionsLastSevenDays, firstAction, lastAction, systemGroups, categoryGroups, verbGroups, recentActions, botConnection] = await Promise.all([
-    db.action.count({ where }),
-    db.action.count({ where: { ...where, occurredAt: { gte: sevenDaysAgo } } }),
+  // Read the typed date column directly. SQLite MIN/MAX lose its type and
+  // libSQL cannot decode the resulting integer for older millisecond dates.
+  const [firstAction, actionsLastSevenDays, systemGroups, categoryGroups, verbGroups, recentActions, botConnection] = await Promise.all([
     db.action.findFirst({ where, select: { occurredAt: true }, orderBy: { occurredAt: "asc" } }),
-    db.action.findFirst({ where, select: { occurredAt: true }, orderBy: { occurredAt: "desc" } }),
+    db.action.count({ where: { ...where, occurredAt: { gte: sevenDaysAgo } } }),
     db.action.groupBy({ by: ["system"], where, _count: { _all: true } }),
     db.action.groupBy({ by: ["category"], where, _count: { _all: true } }),
     db.action.groupBy({ by: ["verb"], where, _count: { _all: true } }),
-    db.action.findMany({ where, include: { reportedByUser: { select: { name: true } } }, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }], take: 12 }),
+    db.action.findMany({ where, select: timelineFields, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }], take: 12 }),
     agent.grokBotIdentity ? db.action.findFirst({ where: { ...where, reportedByKey: { revokedAt: null } }, select: { id: true } }) : null,
   ]);
 
@@ -249,13 +270,13 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
     connectedByName: agent.connectedByUser?.name ?? null,
     description: agent.description,
     connectedToMonologue: agent.apiKeys.length > 0 || Boolean(botConnection),
-    totalActions,
+    totalActions: systemGroups.reduce((sum, group) => sum + group._count._all, 0),
     actionsLastSevenDays,
     firstSeen: firstAction?.occurredAt ?? agent.createdAt,
-    lastActive: lastAction?.occurredAt ?? null,
+    lastActive: recentActions[0]?.occurredAt ?? null,
     systems: systemGroups.map((item) => ({ name: item.system, count: item._count._all })).sort(byCount),
     categories: categoryGroups.map((item) => ({ name: item.category, count: item._count._all })).sort(byCount),
     commonActions: verbGroups.map((item) => ({ name: item.verb, count: item._count._all })).sort(byCount).slice(0, 6),
-    recentActions: recentActions.map(action => ({ ...action, agentName: agentDisplayName(agent) })),
+    recentActions: recentActions.map(action => ({ ...action, agentName: agentDisplayName(agent), metadata: knownChange(action.metadata) })),
   };
 }

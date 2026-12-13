@@ -63,8 +63,9 @@ Requirements: Node.js 22 and npm.
 ```bash
 git clone https://github.com/willcheung/monologue.git
 cd monologue
-npm install
+npm ci
 cp .env.example .env
+npx --no-install prisma generate
 ```
 
 `.env.example` is already set for single-user mode:
@@ -203,6 +204,14 @@ https://www.monologue.events/?utm_source=reddit&utm_medium=comment&utm_campaign=
 
 The cookie is HTTP-only, `SameSite=Lax`, and limited to the site host, so it is still sent when Google returns to the sign-in callback. A later campaign does not replace the first visit. Apply the additive migration before running the report against a database that predates these columns. Connection and first-report rows use the personal owner's source, or the workspace owner's source when the workspace has no personal owner.
 
+## Reviewing reports
+
+Search and filters apply to the workspace shown in the header. Select an agent by its name and the person who connected it. Remove a single filter to widen a search, or choose **Clear all filters** to start over in the same workspace. **Needs attention** shows pending and failed reports. **Refresh** checks for new reports without changing workspaces.
+
+Dates selected in the feed include the full day in your browser’s time zone. Recap links keep their exact time window when you change another filter. The daily report counts all visible reports in the last 24 hours, shows the newest 12 and links to the full list. Select a count to review the reports behind it.
+
+Open an action to see its receipt. **Copy receipt link** includes only the workspace and action IDs. A hosted link requires an existing member to sign in, and grants no additional access. Press Escape to return to the feed.
+
 ## API
 
 The hosted OAuth MCP endpoint is `/mcp`; it does not accept REST API keys. Its two tools use the same action data and workspace permissions. `read_timeline` defaults to 25 results (maximum 100), supports filters and cursor pagination, and excludes raw metadata and credential identifiers. OAuth tokens cannot authenticate to REST. See [MCP setup and rollout](docs/MCP_PLAN.md) for scopes, configuration and migration requirements.
@@ -213,6 +222,8 @@ Both routes require `Authorization: Bearer <MONOLOGUE_API_KEY>`.
 
 - `POST /api/actions` validates and creates an action. Required fields: `agentName`, `verb`, `summary`, `category`, `status`, and `system`.
 - `GET /api/actions` returns newest first and accepts `agent`, `category`, `status`, `system`, `project`, `from`, `to`, and `search` query parameters.
+
+REST date-only bounds such as `2026-10-02` use inclusive UTC days. Use timestamps with an explicit offset to query an exact interval. The browser’s **Needs attention** shortcut combines two statuses. Submit an individual status when reporting an action.
 
 Hosted automatic connection uses three short-lived endpoints:
 
@@ -239,7 +250,7 @@ Use `url` for the action's primary destination—the commit, order, event, payme
 }
 ```
 
-The detail drawer presents the primary URL as an “Open in…” button and formats metadata as readable rows.
+Supply an absolute HTTP or HTTPS `url` without embedded credentials. For monetary values, use a three-letter `currency` such as `USD`. The detail drawer presents the primary URL as an “Open in…” button and formats metadata as readable rows. The browser timeline shows a change comparison when `metadata.before` and `metadata.after` are both strings.
 
 Supported categories: `communication`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, `other`.
 
@@ -257,7 +268,7 @@ AI agent → monologue-feed skill → POST /api/actions → validation + dedupe 
                                                                   └─ Browser-generated static share cards
 ```
 
-Next.js renders the product directly from one SQLite-compatible database through Prisma. Local mode uses one SQLite file; hosted mode uses workspace-scoped libSQL/Turso. Recap combines a [28-day activity matrix and current streak](docs/ACTIVITY_MATRIX.md), the seven-day ledger and a last-24-hours report. The activity matrix and weekly ledger aggregate recorded completed actions at the same capture time. Share cards are rendered as static PNGs in the browser and are never uploaded or connected to future activity. The API and product pages use the same validation and data-access layer, with no queue, cache, analytics service, or charting framework.
+Next.js renders the product directly from one SQLite-compatible database through Prisma. Local mode uses one SQLite file. Hosted mode uses workspace-scoped libSQL/Turso. Recap combines a [28-day activity matrix and current streak](docs/ACTIVITY_MATRIX.md), the seven-day ledger and a last-24-hours report. The activity matrix and weekly ledger aggregate recorded completed actions at the same capture time. Share cards are rendered as static PNGs in the browser and are never uploaded or connected to future activity. The API and product pages share validation and data access. Server components can reuse a workspace’s feed access decision within one render. New requests check access again.
 
 Deployment architecture and the Google sign-in boundary are documented in [`docs/HOSTED_ARCHITECTURE.md`](docs/HOSTED_ARCHITECTURE.md). Both runtime modes share the same application, API, persistence layer, and portable skill. The skill key `monologue` remains an alias of `monologue-feed`.
 
@@ -269,11 +280,14 @@ npm run typecheck
 npm test
 npm run test:libsql
 npm run test:reporter
+npm run test:privacy
 npm run test:browser
+MONOLOGUE_BROWSER_BILLING=1 npm run test:browser -- tests/browser/billing.spec.ts
+npm run test:browser:auth
 npm run build
 ```
 
-Pull requests and pushes to `main` run these checks in GitHub Actions, alongside the existing public-repository privacy check. CI uses Node.js 22, Python 3.12, and disposable local databases; it needs no hosted credentials and does not deploy. `typecheck` generates Next.js route types before checking TypeScript so it works in a fresh checkout (generate the Prisma client first with `npx prisma generate`).
+Pull requests and pushes to `main` run these checks in GitHub Actions alongside the public-repository privacy check. CI uses Node.js 22, Python 3.12 and disposable local databases. It needs no hosted credentials and does not deploy. After `npm ci`, `npm run typecheck` generates the Prisma client and Next.js route types before checking TypeScript. Browser tests include automated accessibility checks for the feed, receipt and recap.
 
 `test:libsql` reruns the MCP, workspace, and REST/connection route integration tests using the libSQL adapter. `test:reporter` uses Python's standard library to test the portable reporter without network calls or Keychain access. The route tests exercise real validation, credentials, and persistence; only browser session resolution is mocked. Real Google sign-in is outside these tests.
 

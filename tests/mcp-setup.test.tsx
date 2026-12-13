@@ -41,7 +41,7 @@ describe("MCP setup guidance", () => {
     expect(html).toContain("Read timeline only");
     expect(html).toContain("Read and add actions");
     expect(html).toContain("Revoked");
-    expect(html).toContain('Last used <time dateTime="2026-10-02T12:30:00.000Z">');
+    expect(html).toContain('Last used <time dateTime="2026-10-02T12:30:00.000Z">2026-10-02 · 12:30 PM UTC</time>');
     expect(html).toContain("Never used");
     expect(html.match(/>Revoke<\/button>/g)).toHaveLength(2);
     expect(html).not.toContain("OAuth connection••••");

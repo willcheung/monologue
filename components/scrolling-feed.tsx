@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useFeedRefresh } from "@/lib/use-feed-refresh";
+import { RefreshCw } from "lucide-react";
+import { feedFilters, feedHref } from "@/lib/feed-query";
 import type { TimelineAction } from "./action-card";
 import { FeedTimeline } from "./feed-timeline";
 
@@ -11,6 +15,9 @@ export function ScrollingFeed({ initialPage, workspaceId, queryString }: {
 }) {
   const [older, setOlder] = useState<Page>({ actions: [], nextCursor: initialPage.nextCursor });
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const { refresh, refreshing } = useFeedRefresh(workspaceId);
+  const query = new URLSearchParams(queryString);
+  const filters = feedFilters(query);
   const request = useRef<AbortController | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const { nextCursor } = older;
@@ -51,7 +58,17 @@ export function ScrollingFeed({ initialPage, workspaceId, queryString }: {
 
   const actions = [...initialPage.actions, ...older.actions];
   return <>
-    <div className="feed-summary"><span role="status">{actions.length} {actions.length === 1 ? "action" : "actions"}{nextCursor ? " shown" : ""}</span><span className="live-dot">Live feed</span></div>
+    <div className="feed-summary">
+      <span role="status">{actions.length} {actions.length === 1 ? "action" : "actions"}{nextCursor ? " shown" : ""}</span>
+      {actions.length > 0 && !filters.status && <Link href={feedHref(workspaceId, { ...filters, status: "attention" })}
+        title="Show failed and pending actions">Needs attention</Link>}
+      <form action="/feed" method="get" onSubmit={event => { event.preventDefault(); refresh(); }}>
+        {Array.from(query, ([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+        <button type="submit" disabled={refreshing}>
+          <RefreshCw size={14} />{refreshing ? "Refreshing…" : "Refresh"}
+        </button>
+      </form>
+    </div>
     {actions.length > 0 && <FeedTimeline actions={actions} queryString={queryString} />}
     {nextCursor && <div className="feed-pagination">
       {status === "error" && <p role="alert">Older actions couldn’t load. Try again.</p>}

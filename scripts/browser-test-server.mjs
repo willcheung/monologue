@@ -61,7 +61,6 @@ try {
     await db.agent.create({ data: { id: "browser-grok-sub-agent", workspaceId: "dev-studio", name: "Grok delegate fixture", platform: "Grok Bot", grokBotIdentity: "browser-grok-identity", connectedByUserId: "dev-owner" } });
     // Short fixture token on purpose: the privacy check flags long mlg_live_ values.
     const waitingKey = "browser-waiting-fixture-key";
-    const arrivalKey = "browser-arrival-fixture-key";
     const future = new Date(Date.now() + 86_400_000);
     await db.mcpOAuthClient.create({ data: { id: "https://example.test/browser-client", name: "Claude Code", redirectUris: ["http://127.0.0.1/callback"], authMethod: "none" } });
     await db.workspace.create({ data: { id: "browser-empty", name: "Empty workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
@@ -75,9 +74,6 @@ try {
     await db.workspace.create({ data: { id: "browser-waiting", name: "Scout workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
     await db.agent.create({ data: { id: "browser-waiting-agent", workspaceId: "browser-waiting", name: "Fixture scout", displayName: "Scout", platform: "Codex", connectedByUserId: "dev-owner" } });
     await db.apiKey.create({ data: { id: "browser-waiting-key", workspaceId: "browser-waiting", agentId: "browser-waiting-agent", createdByUserId: "dev-owner", name: "Fixture scout", prefix: waitingKey.slice(0, 16), keyHash: createHash("sha256").update(waitingKey).digest("hex"), scopes: "actions:write actions:read" } });
-    await db.workspace.create({ data: { id: "browser-arrival", name: "Arrival workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
-    await db.agent.create({ data: { id: "browser-arrival-agent", workspaceId: "browser-arrival", name: "Fixture scout", displayName: "Scout", platform: "Codex", connectedByUserId: "dev-owner" } });
-    await db.apiKey.create({ data: { id: "browser-arrival-key", workspaceId: "browser-arrival", agentId: "browser-arrival-agent", createdByUserId: "dev-owner", name: "Fixture scout", prefix: arrivalKey.slice(0, 16), keyHash: createHash("sha256").update(arrivalKey).digest("hex"), scopes: "actions:write actions:read" } });
     await db.workspace.create({ data: { id: "browser-waiting-mcp", name: "Claude workspace", kind: "shared", ownerId: "dev-owner", members: { create: { userId: "dev-owner", role: "owner" } } } });
     await db.agent.create({ data: { id: "browser-mcp-agent", workspaceId: "browser-waiting-mcp", name: "Claude Code", platform: "Claude Code", connectedByUserId: "dev-owner" } });
     await db.apiKey.create({ data: { id: "browser-mcp-key", workspaceId: "browser-waiting-mcp", agentId: "browser-mcp-agent", createdByUserId: "dev-owner", name: "Claude Code", prefix: "OAuth connection", keyHash: "unused-browser-mcp-key", scopes: "actions:write actions:read" } });
@@ -100,9 +96,14 @@ try {
   if (authTest) {
     const fixtureDb = new PrismaClient({ datasourceUrl: databaseUrl });
     try {
+      // Feed tests create new workspaces. Keep the sign-in and consent account personal-only.
+      const password = await hashPassword("Disposable-browser-password-only!");
+      for (const role of ["password", "hydration"]) {
+        const id = `browser-${role}-user`;
+        await fixtureDb.user.create({ data: { id, name: "Local sample account", email: `${role}@example.test`, emailVerified: true,
+          accounts: { create: { id: `browser-${role}-account`, accountId: id, providerId: "credential", password } } } });
+      }
       const id = "browser-password-user";
-      await fixtureDb.user.create({ data: { id, name: "Local sample account", email: "password@example.test", emailVerified: true,
-        accounts: { create: { id: "browser-password-account", accountId: id, providerId: "credential", password: await hashPassword("Disposable-browser-password-only!") } } } });
       await fixtureDb.workspace.create({ data: { id: "browser-password-workspace", name: "Personal", ownerId: id, personalOwnerId: id,
         members: { create: { userId: id, role: "owner" } }, actions: { create: { id: "browser-password-sample", agentName: "Sample agent", verb: "Updated", summary: "Updated a sample document.", category: "other", status: "completed", system: "Local fixture" } } } });
     } finally { await fixtureDb.$disconnect(); }
