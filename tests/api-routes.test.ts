@@ -44,7 +44,9 @@ import { POST as requestConnection } from "@/app/api/connect/request/route";
 import { POST as approveConnection } from "@/app/api/connect/approve/route";
 import { POST as pollConnection } from "@/app/api/connect/poll/route";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE, createWorkspaceAgentApiKey, DEFAULT_AGENT_SCOPES } from "@/lib/api-keys";
-import { createSharedWorkspace, removeWorkspaceMember } from "@/lib/workspace-service";
+import { createSharedWorkspace, inviteWorkspaceMember, removeWorkspaceMember } from "@/lib/workspace-service";
+import { getWorkspaceInvitationInfo } from "@/lib/workspace-invitation-info";
+import { DELETE as deleteWorkspace } from "@/app/api/workspaces/route";
 
 const origin = "https://request.example.test";
 const report = {
@@ -122,6 +124,118 @@ function expectPrivate(response: Response) {
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(response.headers.get("pragma")).toBe("no-cache");
 }
+
+describe("permanent shared workspace deletion", () => {
+  function remove(workspaceId: string, confirmation: unknown, headers: Record<string, string> = {}) {
+    return deleteWorkspace(new NextRequest(origin + "/api/workspaces", {
+      method: "DELETE",
+      headers: { Origin: origin, "Content-Type": "application/json", "x-monologue-workspace": workspaceId, ...headers },
+      body: JSON.stringify({ confirmation }),
+    }));
+  }
+
+  it("requires the explicit target, same origin, signed-in owner and exact name, even with a stale session", async () => {
+    const workspace = await createSharedWorkspace("route-owner", "Design team");
+    const { id, name } = workspace;
+    await fixture.db.workspaceMember.create({ data: { workspaceId: id, userId: "route-member" } });
+    const key = await createKey(id);
+    expect((await postAction(actionRequest("POST", key.key, report))).status).toBe(201);
+
+    expect((await remove("", name, { Cookie: "monologue-workspace=" + id })).status).toBe(400);
+    expect((await remove(id, name, { Origin: "https://other.example.test" })).status).toBe(403);
+    expect((await remove(id, name)).status).toBe(403); // Another workspace in the returned context.
+    fixture.context.mockResolvedValueOnce(null);
+    expect((await remove(id, name, { Authorization: "Bearer " + key.key })).status).toBe(401);
+    for (const userId of ["route-member", "route-outsider"]) {
+      fixture.context.mockResolvedValueOnce({ user: { id: userId }, workspace, role: "owner" });
+      expect((await remove(id, name)).status).toBe(403);
+    }
+    expect((await remove("route-workspace", "route-workspace")).status).toBe(403);
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace, role: "owner" });
+    for (const value of [undefined, null, 1, "", name.toUpperCase(), name + " "]) {
+      expect((await remove(id, value)).status).toBe(400);
+    }
+    expect(await fixture.db.action.count({ where: { workspaceId: id } })).toBe(1);
+    const deleted = await remove(id, name, { Cookie: "monologue-workspace=route-workspace" });
+    expect(deleted.status).toBe(200);
+    expect(deleted.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("rolls back report deletion if the workspace cannot be removed", async () => {
+    const workspace = await createSharedWorkspace("route-owner", "Rollback fixture");
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace, role: "owner" });
+    const key = await createKey(workspace.id);
+    const reportId = (await (await postAction(actionRequest("POST", key.key, report))).json()).id;
+    // Fail the last write on the migrated, disposable database.
+    await fixture.db.$executeRaw`CREATE TRIGGER fail_workspace_delete BEFORE DELETE ON "Workspace"
+      WHEN OLD.name = 'Rollback fixture' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await remove(workspace.id, workspace.name, { Cookie: "monologue-workspace=" + workspace.id });
+      expect(response.status).toBe(500);
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(await response.text()).not.toContain("fixture failure");
+      expect(await fixture.db.action.findUnique({ where: { id: reportId } })).toMatchObject({ workspaceId: workspace.id });
+      expect((await getActions(actionRequest("GET", key.key))).status).toBe(200);
+    } finally {
+      log.mockRestore();
+      await fixture.db.$executeRaw`DROP TRIGGER fail_workspace_delete`;
+    }
+    expect((await remove(workspace.id, workspace.name)).status).toBe(200);
+  });
+
+  it("erases only the named workspace and its credentials, with no effect on other feeds or billing", async () => {
+    const userId = "deletion-owner";
+    const db = fixture.db;
+    await db.user.create({ data: { id: userId, name: "Jamie", email: "jamie@example.test" } });
+    const workspace = await createSharedWorkspace(userId, "Shared studio");
+    const { id, name } = workspace;
+    const other = await createSharedWorkspace(userId, name);
+    fixture.context.mockResolvedValue({ user: { id: userId }, workspace, role: "owner" });
+    await db.workspaceMember.create({ data: { workspaceId: id, userId: "route-member" } });
+    const subscription = await db.billingAccount.create({ data: { userId, quantity: 2, status: "active", paidThrough: new Date(Date.now() + 86400000) } });
+    const key = await createKey(id, userId);
+    const teammateKey = await createKey(id, "route-member");
+    const otherKey = await createKey(other.id, userId);
+    // Identical report identifiers are valid for distinct agents, including same-named teammates.
+    for (const credential of [key, teammateKey, otherKey]) {
+      expect((await postAction(actionRequest("POST", credential.key, report))).status).toBe(201);
+    }
+    const { token } = await inviteWorkspaceMember(id, userId, "next@example.test");
+    await db.workspaceReportSettings.create({ data: { workspaceId: id } });
+    const claim = await startConnection();
+    expect((await approve(claim, DEFAULT_AGENT_SCOPES, id)).status).toBe(200);
+    const clientId = "workspace-deletion-client";
+    const expiresAt = new Date(Date.now() + 60000);
+    const grant = { clientId, keyId: key.id, resource: origin + "/mcp", expiresAt };
+    await db.mcpOAuthClient.create({ data: { id: clientId, name: "Desktop", redirectUris: [origin], authMethod: "none" } });
+    await db.mcpOAuthCode.create({ data: { ...grant, redirectUri: origin, challenge: "sample", codeHash: "delete-code" } });
+    await db.mcpOAuthToken.create({ data: { ...grant, accessHash: "delete-access", refreshHash: "delete-refresh", refreshExpiresAt: expiresAt } });
+
+    const response = await remove(id, name, { Cookie: "monologue-workspace=" + id });
+    expect(response.status).toBe(200);
+    expect(fixture.context).toHaveBeenCalledWith(id);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.cookies.get("monologue-workspace")?.value).toBe("");
+    expect(await db.workspace.findUnique({ where: { id } })).toBeNull();
+    const where = { workspaceId: id };
+    expect(await Promise.all([
+      db.action.count({ where }), db.agent.count({ where }), db.apiKey.count({ where }),
+      db.workspaceMember.count({ where }), db.workspaceInvitation.count({ where }),
+      db.agentConnection.count({ where }), db.workspaceReportSettings.count({ where }),
+      db.mcpOAuthCode.count({ where: { keyId: key.id } }), db.mcpOAuthToken.count({ where: { keyId: key.id } }),
+    ])).toEqual(Array(9).fill(0));
+    expect(await getWorkspaceInvitationInfo(token)).toBeNull();
+    expect((await postAction(actionRequest("POST", key.key, report))).status).toBe(401);
+    expect((await getActions(actionRequest("GET", teammateKey.key))).status).toBe(401);
+    expect((await getActions(actionRequest("GET", otherKey.key))).status).toBe(200);
+    expect(await db.action.count({ where: { workspaceId: other.id } })).toBe(1);
+    expect(await db.billingAccount.findUnique({ where: { userId } })).toEqual(subscription);
+    expect(await db.mcpOAuthClient.count({ where: { id: clientId } })).toBe(1);
+    expect((await remove(id, name)).ok).toBe(false);
+    expect(await db.workspace.count({ where: { id: other.id } })).toBe(1);
+  });
+});
 
 describe("agent display names", () => {
   function patch(id: string, name: string, previousName = "Connected agent", workspaceId = "route-workspace", requestOrigin = origin) {

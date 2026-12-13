@@ -6,13 +6,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { SignOutButton } from "./sign-out-button";
+import { workspaceLabels } from "@/lib/workspace-labels";
 
 type Workspace = { id: string; name: string; kind: string };
-const workspaceName = (workspace: Workspace) => workspace.kind === "personal" ? "Personal" : workspace.name;
 
 export function WorkspaceMenu({ workspace, workspaces, email, dev, userId, plan }: { workspace: Workspace; workspaces: Workspace[]; email?: string; dev: boolean; userId: string; plan?: SubscriptionPlan }) {
   const router = useRouter();
   const pathname = usePathname();
+  const labels = workspaceLabels(workspaces);
+  const workspaceName = (item: Workspace) => labels.get(item.id) ?? item.name;
   const workspacePath = ["/agents", "/recap", "/settings/keys"].includes(pathname) ? pathname : "/feed";
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

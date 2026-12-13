@@ -28,6 +28,26 @@ export async function createSharedWorkspace(userId: string, name: string) {
     return tx.workspace.create({ data });
   });
 }
+export async function deleteSharedWorkspace(workspaceId: string, userId: string, confirmation: string) {
+  await db.$transaction(async tx => {
+    const { workspace } = await requireWorkspaceAccess(tx, workspaceId, userId, true);
+    if (workspace.kind !== "shared" || workspace.personalOwnerId !== null) {
+      throw new WorkspaceError("Personal workspaces can’t be deleted.", 403);
+    }
+    if (confirmation !== workspace.name) throw new WorkspaceError("Enter the exact workspace name to confirm.");
+
+    // Delete reports first. Setting agentId to null during the agent cascade can
+    // otherwise collide with the legacy unique index for same-named agents.
+    await tx.action.deleteMany({ where: { workspaceId } });
+    // Foreign keys remove the remaining workspace data, including OAuth grants.
+    await tx.workspace.delete({ where: { id: workspaceId, ownerId: userId, kind: "shared", name: confirmation } });
+  });
+}
+
+export function pendingInvitationFilter() {
+  return { acceptedAt: null, cancelledAt: null, expiresAt: { gt: new Date() } };
+}
+
 export async function inviteWorkspaceMember(workspaceId: string, userId: string, email: string) {
   const token = randomBytes(32).toString("base64url");
   return db.$transaction(async tx => {
@@ -38,7 +58,7 @@ export async function inviteWorkspaceMember(workspaceId: string, userId: string,
     const normalized = email.trim().toLowerCase();
     const existingMember = await tx.workspaceMember.findFirst({ where: { workspaceId, user: { email: normalized } } });
     if (existingMember) throw new WorkspaceError("This person is already a member.");
-    const pending = { workspaceId, acceptedAt: null, cancelledAt: null, expiresAt: { gt: new Date() } };
+    const pending = { workspaceId, ...pendingInvitationFilter() };
     if (await tx.workspaceInvitation.findFirst({ where: { ...pending, email: normalized } })) throw new WorkspaceError("An invitation is already waiting for this person.");
     const members = await tx.workspaceMember.count({ where: { workspaceId } });
     const invites = await tx.workspaceInvitation.count({ where: pending });
