@@ -12,13 +12,13 @@ test("members can see who has access without owner controls, even on a narrow ph
   await page.goto("/workspaces");
   await page.evaluate(() => document.fonts.ready);
   const personal = row(page, "Personal");
-  await expect(personal.getByRole("button")).toHaveCount(1);
-  await expect(personal.getByRole("link")).toHaveCount(0);
+  await expect(personal.getByRole("button")).toHaveCount(0);
+  await expect(personal.getByRole("link", { name: "Personal", exact: true })).toHaveAttribute("href", "/feed?workspaceId=dev-maya-personal");
   const shared = row(page, "Studio team");
   await expect(shared.getByRole("button", { name: /Invite|More actions|Delete/ })).toHaveCount(0);
   const people = shared.getByRole("link", { name: "View members of Studio team" });
   await expect(people).toHaveAccessibleDescription("2 members have access to this workspace");
-  await shared.getByRole("button", { name: "Open Studio team" }).focus();
+  await shared.getByRole("link", { name: "Studio team", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(people).toBeFocused();
   await expect(shared.getByRole("tooltip")).toBeVisible();
@@ -34,6 +34,43 @@ test("members can see who has access without owner controls, even on a narrow ph
   await expect(page).toHaveURL("/settings/workspace?workspaceId=dev-studio");
   await expect(page.getByText("alex@example.test")).toBeVisible();
   await expect(page.getByRole("button", { name: /Invite teammate|Remove/ })).toHaveCount(0);
+});
+
+test("workspace names open the right feed and remember a successful selection", async ({ page, context }) => {
+  await page.goto("/workspaces");
+  const shared = row(page, "Studio team").getByRole("link", { name: "Studio team", exact: true });
+  const selected = async () => (await context.cookies()).find(cookie => cookie.name === "monologue-workspace")?.value;
+  await expect(shared).toHaveAttribute("href", "/feed?workspaceId=dev-studio");
+  await expect(page.getByRole("list", { name: "Your workspaces" }).getByText(/^Open workspace/)).toHaveCount(0);
+  const initial = await selected();
+  await page.route("**/api/workspaces/select", route =>
+    route.fulfill({ status: 503, json: { error: "Please try again." } }), { times: 1 });
+  await shared.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Please try again.");
+  await expect(page).toHaveURL("/workspaces");
+  expect(await selected()).toBe(initial);
+
+  await shared.click();
+  await expect(page).toHaveURL("/feed?workspaceId=dev-studio");
+  expect(await selected()).toBe("dev-studio");
+  await page.goBack();
+  await row(page, "Personal").getByRole("link", { name: "Personal", exact: true }).press("Enter");
+  await expect(page).toHaveURL("/feed?workspaceId=dev-owner-personal");
+  expect(await selected()).toBe("dev-owner-personal");
+});
+
+test("opening a workspace name in a new tab leaves the current selection alone", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "monologue-workspace", value: "dev-owner-personal", url: baseURL! }]);
+  await page.goto("/workspaces");
+  const shared = row(page, "Studio team").getByRole("link", { name: "Studio team", exact: true });
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    shared.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await expect(tab).toHaveURL("/feed?workspaceId=dev-studio");
+  await expect(tab.getByRole("link", { name: "Agent feed", exact: true })).toHaveAttribute("href", "/feed?workspaceId=dev-studio");
+  await expect(page).toHaveURL("/workspaces");
+  expect((await context.cookies()).find(cookie => cookie.name === "monologue-workspace")?.value).toBe("dev-owner-personal");
 });
 
 test("a new workspace opens its own member page even if another tab switches workspaces", async ({ page, baseURL }, testInfo) => {
@@ -134,9 +171,11 @@ test("same-named workspaces keep distinct labels and confirmation targets", asyn
   const second = await reportingWorkspace(page.request, baseURL!, name);
   const label = (id: string) => name + " · …" + id.slice(-6);
   await page.goto("/workspaces");
-  await expect(row(page, label(first.workspaceId))).toBeVisible();
+  await expect(row(page, label(first.workspaceId)).getByRole("link", { name: label(first.workspaceId), exact: true }))
+    .toHaveAttribute("href", "/feed?workspaceId=" + first.workspaceId);
   const secondLabel = label(second.workspaceId);
   const target = row(page, secondLabel);
+  await expect(target.getByRole("link", { name: secondLabel, exact: true })).toHaveAttribute("href", "/feed?workspaceId=" + second.workspaceId);
   await target.getByRole("button", { name: "Invite to " + secondLabel }).click();
   await expect(page.getByRole("dialog")).toContainText(secondLabel);
   await page.keyboard.press("Escape");

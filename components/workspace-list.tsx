@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { feedHref } from "@/lib/feed-query";
 import { WorkspaceActions, WorkspaceDialog, type ListedWorkspace, type WorkspaceAction } from "./workspace-actions";
 
 function focusNotice(element: HTMLParagraphElement | null) {
@@ -35,9 +36,7 @@ export function WorkspaceList({ workspaces, billing }: { workspaces: ListedWorks
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not update your workspaces.");
-      const path = selecting ? "/feed" : "/settings/workspace";
-      const id = selecting ? body.workspaceId : data.workspace.id;
-      router.push(`${path}?workspaceId=${encodeURIComponent(id)}`);
+      router.push(selecting ? feedHref(body.workspaceId) : `/settings/workspace?workspaceId=${encodeURIComponent(data.workspace.id)}`);
       router.refresh();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not update your workspaces.");
@@ -72,21 +71,21 @@ export function WorkspaceList({ workspaces, billing }: { workspaces: ListedWorks
         const personal = workspace.kind === "personal";
         const { label } = workspace;
         return <li key={workspace.id} className="workspace-list-row">
-          <div>
-            <div className="workspace-list-title">
-              <h2><bdi>{label}</bdi></h2>
-              <span className="workspace-plan">{personal ? "Private" : "Shared"}</span>
-            </div>
+          <div className="workspace-list-details">
+            <h2>
+              <Link href={feedHref(workspace.id)} prefetch={false} aria-disabled={disabled || undefined}
+                onNavigate={event => {
+                  event.preventDefault();
+                  void change({ workspaceId: workspace.id });
+                }}>
+                <bdi>{label}</bdi>
+              </Link>
+            </h2>
+            <span className="workspace-plan">{personal ? "Private" : "Shared"}</span>
             <p>{workspace.activityLocked ? "Activity locked · " : ""}{personal ? "Just for you" : workspace.role === "owner" ? "Owner" : "Member"}</p>
           </div>
-          <div className="workspace-list-actions">
-            <button type="button" className="quiet-button" disabled={disabled} aria-label={`Open ${label}`}
-              onClick={() => void change({ workspaceId: workspace.id })}>
-              Open workspace <span aria-hidden="true">→</span>
-            </button>
-            {workspace.kind === "shared" && <WorkspaceActions workspace={workspace} disabled={disabled}
-              onAction={action => openDialog(workspace.id, action)} />}
-          </div>
+          {workspace.kind === "shared" && <WorkspaceActions workspace={workspace} disabled={disabled}
+            onAction={action => openDialog(workspace.id, action)} />}
         </li>;
       })}
     </ul>
