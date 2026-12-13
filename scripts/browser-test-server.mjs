@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -9,8 +8,11 @@ import { hashPassword } from "better-auth/crypto";
 const authTest = process.argv.includes("--auth");
 const port = authTest ? "3102" : "3101";
 
-// Own a fresh database on every run; never reuse a developer or hosted database.
-const directory = realpathSync(mkdtempSync(join(tmpdir(), "monologue-browser-")));
+// Keep an isolated app and database under the ignored build directory. This lets
+// Turbopack find the repository lockfile and dependencies without a symlink
+// outside its root. Each server still gets its own environment and Next cache.
+mkdirSync(resolve("dist"), { recursive: true });
+const directory = realpathSync(mkdtempSync(resolve("dist", ".monologue-browser-")));
 mkdirSync(join(directory, "prisma"));
 const databaseUrl = `file:${join(directory, "prisma/workspace-dev.db")}`;
 writeFileSync(join(directory, "prisma/workspace-dev.db"), "");
@@ -118,12 +120,9 @@ try {
   } else {
     env.MONOLOGUE_PASSWORD_SIGN_IN = "0";
   }
-  // Build the same source in our fixture directory: a test must not share a
-  // Next.js cache, lock or environment files with an existing development server.
-  for (const entry of ["app", "components", "lib", "public", "skills", "package.json", "package-lock.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "instrumentation.ts", "instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
+  for (const entry of ["app", "components", "lib", "public", "skills", "package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "instrumentation.ts", "instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
     cpSync(resolve(entry), join(directory, entry), { recursive: true });
   }
-  symlinkSync(resolve("node_modules"), join(directory, "node_modules"), "dir");
   const next = resolve("node_modules/next/dist/bin/next");
   if (authTest) {
     // Auth requests must not race the development server's manifest rewrites.
@@ -131,7 +130,8 @@ try {
     env.NODE_ENV = "production";
     await run([next, "build", "--webpack"], directory);
   }
-  server = spawn(process.execPath, [next, authTest ? "start" : "dev", ...(!authTest ? ["--webpack"] : []), "--hostname", "127.0.0.1", "--port", port], { cwd: directory, env, stdio: "inherit" });
+  // The webpack dev server can serve an empty runtime while compiling another route.
+  server = spawn(process.execPath, [next, authTest ? "start" : "dev", "--hostname", "127.0.0.1", "--port", port], { cwd: directory, env, stdio: "inherit" });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
   server.on("exit", code => {
     rmSync(directory, { recursive: true, force: true });
