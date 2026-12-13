@@ -1,12 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
+import { reportingWorkspace } from "./reporting-workspace";
 
 const origin = "http://localhost:3102";
 const email = "password@example.test";
 const password = "Disposable-browser-password-only!";
 test.beforeAll(async ({ request }) => {
-  // Compile the protected destination before browser navigation: development
-  // compilation can replace client chunks, whereas production builds are ready.
   const response = await request.get("/feed");
   expect(response.status()).toBe(200);
   expect(new URL(response.url()).pathname).toBe("/sign-in");
@@ -260,4 +259,84 @@ test("email disclosure supports keyboard and clears hidden credentials", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath("email-login-expanded.png"), fullPage: true });
+});
+
+// These checks deliberately hold JavaScript while the user interacts with server HTML.
+// Use the built app so on-demand compilation cannot replace bundles during the pause.
+test.describe("feed hydration", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test.beforeEach(async ({ context }, testInfo) => {
+    const client = testInfo.project.name === "mobile" ? "198.51.100.15" : "198.51.100.5";
+    const login = await context.request.post("/api/auth/sign-in/email", {
+      headers: { origin, "x-forwarded-for": client }, data: { email: "hydration@example.test", password },
+    });
+    expect(login.status()).toBe(200);
+  });
+
+  // Exercise the server-rendered controls before the application scripts arrive.
+  async function beforeHydration(page: Page, url: string, interact: () => Promise<void>) {
+    let resume!: () => void;
+    const scripts = new Promise<void>(resolve => { resume = resolve; });
+    await page.route("**/_next/static/**/*.js*", async route => { await scripts; await route.continue(); });
+    try {
+      await page.goto(url, { waitUntil: "commit" });
+      await interact();
+    } finally {
+      resume();
+    }
+    await page.waitForLoadState("load");
+  }
+
+  test("an early keyboard selection survives the change from UTC to local dates", async ({ page }, testInfo) => {
+    const { workspaceId, headers } = await reportingWorkspace(page.request, origin, "Local dates " + testInfo.project.name);
+    const report = await page.request.post("/api/actions", {
+      headers, data: { agentName: "Night shift", verb: "Saved", summary: "Saved documentation",
+        category: "file", system: "Files", status: "completed", occurredAt: "2026-02-02T03:00:00.000Z" },
+    });
+    expect(report.status()).toBe(201);
+    const receipt = page.locator(".timeline-event");
+    await beforeHydration(page, "/feed?workspaceId=" + workspaceId, async () => {
+      await expect(page.locator(".calendar-day strong")).toHaveText("2");
+      await receipt.focus();
+      await expect(receipt).toBeFocused();
+    });
+    await expect(page.locator(".calendar-day strong")).toHaveText("1");
+    await expect(receipt).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toContainText("Saved documentation");
+  });
+
+  test("handles unavailable choices and invalid ranges without losing filters", async ({ page }, testInfo) => {
+    const { workspaceId, headers } = await reportingWorkspace(page.request, origin, "Early filters " + testInfo.project.name);
+    for (const system of ["Email", "Calendar", "Files"]) {
+      const response = await page.request.post("/api/actions", {
+        headers, data: { agentName: "Assistant", verb: "Updated", summary: "Updated the plan",
+          category: "other", system, project: "Autumn launch", status: "completed" },
+      });
+      expect(response.status()).toBe(201);
+    }
+    await page.route("**/api/feed?*view=filters*", route => route.fulfill({ status: 503 }), { times: 1 });
+    await beforeHydration(page, `/feed?workspaceId=${workspaceId}&project=Autumn+launch&system=Email`, async () => {
+      await page.locator(".filter-menu summary").click();
+      await expect(page.getByText("Loading filter choices…")).toBeVisible();
+    });
+    await page.getByRole("button", { name: "Retry loading filter choices" }).click();
+    const system = page.getByRole("combobox", { name: "System", exact: true });
+    await expect(system.locator("option")).toHaveCount(4);
+    await expect(system).toHaveValue("Email");
+    await page.getByLabel("From", { exact: true }).fill("2026-11-02");
+    await page.getByLabel("To", { exact: true }).fill("2026-11-01");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "end date" })).toBeVisible();
+    await expect(page.locator(".timeline-event")).toHaveCount(1);
+    await page.getByLabel("From", { exact: true }).fill("2026-11-01");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page).toHaveURL(/from=/);
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("from")).toBe("2026-11-01T07:00:00.000Z");
+    expect(query.get("to")).toBe("2026-11-02T07:59:59.999Z");
+    expect(query.get("project")).toBe("Autumn launch");
+    expect(query.get("system")).toBe("Email");
+  });
 });

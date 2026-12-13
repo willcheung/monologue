@@ -1,39 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { reportingWorkspace } from "./reporting-workspace";
 
 test.use({ timezoneId: "America/Los_Angeles" });
-
-// Exercise the server-rendered controls before the application scripts arrive.
-async function beforeHydration(page: Page, url: string, interact: () => Promise<void>) {
-  let resume!: () => void;
-  const scripts = new Promise<void>(resolve => { resume = resolve; });
-  await page.route("**/_next/static/**/*.js*", async route => { await scripts; await route.continue(); });
-  try {
-    await page.goto(url, { waitUntil: "commit" });
-    await interact();
-  } finally {
-    resume();
-  }
-}
-
-test("an early keyboard selection survives the change from UTC to local dates", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Local dates " + testInfo.project.name);
-  const report = await page.request.post("/api/actions", {
-    headers, data: { agentName: "Night shift", verb: "Saved", summary: "Saved documentation",
-      category: "file", system: "Files", status: "completed", occurredAt: "2026-02-02T03:00:00.000Z" },
-  });
-  expect(report.status()).toBe(201);
-  const receipt = page.locator(".timeline-event");
-  await beforeHydration(page, "/feed?workspaceId=" + workspaceId, async () => {
-    await expect(page.locator(".calendar-day strong")).toHaveText("2");
-    await receipt.focus();
-    await expect(receipt).toBeFocused();
-  });
-  await expect(page.locator(".calendar-day strong")).toHaveText("1");
-  await expect(receipt).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("Saved documentation");
-});
 
 test.describe("server-rendered feed", () => {
   test.use({ javaScriptEnabled: false });
@@ -67,31 +35,6 @@ test("refresh and search stay in the visible workspace even if another tab switc
   await page.locator(".timeline-event").click();
   expect(new URL(page.url()).searchParams.get("workspaceId")).toBe("dev-studio");
   await expect(page.getByRole("dialog")).toContainText("Alex");
-});
-
-test("handles unavailable choices and invalid ranges without losing filters", async ({ page }) => {
-  await page.route("**/api/feed?*view=filters*", route => route.fulfill({ status: 503 }), { times: 1 });
-  await beforeHydration(page, "/feed?workspaceId=dev-studio&project=Autumn+launch&system=Email", async () => {
-    await page.locator(".filter-menu summary").click();
-    await expect(page.getByText("Loading filter choices…")).toBeVisible();
-  });
-  await page.getByRole("button", { name: "Retry loading filter choices" }).click();
-  const system = page.getByRole("combobox", { name: "System", exact: true });
-  await expect(system.locator("option")).toHaveCount(4);
-  await expect(system).toHaveValue("Email");
-  await page.getByLabel("From", { exact: true }).fill("2026-11-02");
-  await page.getByLabel("To", { exact: true }).fill("2026-11-01");
-  await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "end date" })).toBeVisible();
-  await expect(page.locator(".timeline-event")).toHaveCount(1);
-  await page.getByLabel("From", { exact: true }).fill("2026-11-01");
-  await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page).toHaveURL(/from=/);
-  const query = new URL(page.url()).searchParams;
-  expect(query.get("from")).toBe("2026-11-01T07:00:00.000Z");
-  expect(query.get("to")).toBe("2026-11-02T07:59:59.999Z");
-  expect(query.get("project")).toBe("Autumn launch");
-  expect(query.get("system")).toBe("Email");
 });
 
 test("long reports, filters and details fit narrow screens and keep secondary proof available", async ({ page, baseURL, isMobile }, testInfo) => {

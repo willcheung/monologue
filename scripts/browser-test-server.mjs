@@ -96,9 +96,14 @@ try {
   if (authTest) {
     const fixtureDb = new PrismaClient({ datasourceUrl: databaseUrl });
     try {
+      // Feed tests create new workspaces. Keep the sign-in and consent account personal-only.
+      const password = await hashPassword("Disposable-browser-password-only!");
+      for (const role of ["password", "hydration"]) {
+        const id = `browser-${role}-user`;
+        await fixtureDb.user.create({ data: { id, name: "Local sample account", email: `${role}@example.test`, emailVerified: true,
+          accounts: { create: { id: `browser-${role}-account`, accountId: id, providerId: "credential", password } } } });
+      }
       const id = "browser-password-user";
-      await fixtureDb.user.create({ data: { id, name: "Local sample account", email: "password@example.test", emailVerified: true,
-        accounts: { create: { id: "browser-password-account", accountId: id, providerId: "credential", password: await hashPassword("Disposable-browser-password-only!") } } } });
       await fixtureDb.workspace.create({ data: { id: "browser-password-workspace", name: "Personal", ownerId: id, personalOwnerId: id,
         members: { create: { userId: id, role: "owner" } }, actions: { create: { id: "browser-password-sample", agentName: "Sample agent", verb: "Updated", summary: "Updated a sample document.", category: "other", status: "completed", system: "Local fixture" } } } });
     } finally { await fixtureDb.$disconnect(); }
