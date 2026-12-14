@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shareCardSnapshot, shareSummary, type ShareCardData } from "@/lib/share-card";
+import { SHARE_SITE_LABEL, shareCardSnapshot, shareSetupUrl, shareSummary, type ShareCardData } from "@/lib/share-card";
 import { buildActivitySnapshot } from "@/lib/activity";
 
 const recap: ShareCardData = {
@@ -23,7 +23,7 @@ describe("static share snapshots", () => {
     expect(shareSummary(result)).not.toContain("active days");
     expect(shareSummary(result)).toContain(`${activity.periodLabel} (UTC)`);
     expect(shareSummary(result)).not.toMatch(/Private|secret|Never export/);
-    expect(shareSummary(result)).toContain("https://www.monologue.events/integrations");
+    expect(shareSummary(result)).toContain(shareSetupUrl("activity"));
   });
 
   it.each([[true, false], [false, true], [true, true]])("keeps activity aggregate-only regardless of legacy sharing options", (includeNames, includeApps) => {
@@ -66,13 +66,21 @@ describe("static share snapshots", () => {
     const result = shareCardSnapshot(profile, { includeNames: false, includeApps: false });
     expect(result).toMatchObject({ agentName: "My AI agent", systems: [], commonActions: [] });
     expect(shareSummary(result)).toContain("4 recorded actions");
+    expect(shareSummary(result)).toContain(shareSetupUrl("profile"));
     expect(shareSummary(result)).not.toContain("completed");
   });
 
   it("links only to a public setup page, never a live feed or profile", () => {
     const text = shareSummary(shareCardSnapshot(recap, { includeNames: false, includeApps: false }));
-    expect(text).toContain("https://www.monologue.events/integrations");
+    expect(text).toContain(shareSetupUrl("recap"));
     expect(text).not.toMatch(/\/feed|\/agents\/|\/recap|nickname/);
     expect(shareSummary({ ...recap, totalChanges: 0, activeAgents: 0, agents: [], days: [] })).not.toContain("Most active");
+  });
+
+  it("tags each card kind on the setup link and keeps the visible site label", () => {
+    expect(SHARE_SITE_LABEL).toBe("monologue.events");
+    expect(shareSetupUrl("activity")).toBe("https://www.monologue.events/integrations?ref=share&utm_content=activity");
+    expect(shareSetupUrl("recap")).toBe("https://www.monologue.events/integrations?ref=share&utm_content=recap");
+    expect(shareSetupUrl("profile")).toBe("https://www.monologue.events/integrations?ref=share&utm_content=profile");
   });
 });

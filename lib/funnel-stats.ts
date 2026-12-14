@@ -47,7 +47,7 @@ export const METRICS = {
 export const SOURCE_BREAKDOWN = {
   label: "By signup source",
   tables: ["user", "Workspace", "ApiKey", "Action"] as const,
-  definition: "First-touch source saved on user.signupSource when the user is created. direct is a landing with no campaign parameter and no external referrer. unknown is an empty source, including users created before capture. utm_source wins, then ref, then the referrer host. x.com, t.co, and twitter.com are x; reddit.com is reddit; news.ycombinator.com is hackernews; producthunt.com is producthunt. Any other external referrer keeps its host. Connection and first-report rows use the personal owner's source, or the workspace owner when there is no personal owner. Each table sums to the matching metric.",
+  definition: "First-touch source saved on user.signupSource when the user is created. direct is a landing with no campaign parameter and no external referrer. unknown is an empty source, including users created before capture. utm_source wins, then ref, then the referrer host. x.com, t.co, and twitter.com are x; reddit.com is reddit; news.ycombinator.com is hackernews; producthunt.com is producthunt. ref=share and utm_source=share are share. Any other external referrer keeps its host. Connection and first-report rows use the personal owner's source, or the workspace owner when there is no personal owner. Each table sums to the matching metric.",
 } as const;
 
 export type WindowCounts = {
