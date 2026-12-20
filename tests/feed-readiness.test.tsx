@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/components/header", () => ({ Header: () => null }));
-vi.mock("@/components/filters", () => ({ Filters: () => null }));
+vi.mock("@/components/filters", () => ({ Filters: () => <form data-feed-filters="" role="search">Filters</form> }));
 vi.mock("@/components/action-detail", () => ({ ActionDetail: () => null }));
 vi.mock("@/components/scrolling-feed", () => ({
   ScrollingFeed: ({ initialPage }: { initialPage: { actions: { id: string; summary: string }[] } }) =>
@@ -41,11 +41,15 @@ beforeEach(() => {
 });
 
 describe("feed readiness states", () => {
-  it("shows the connect control when the workspace has no live connection", async () => {
+  it("shows the 3-step setup guide when the workspace has no live connection", async () => {
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({}) }));
     expect(fixtures.connections).toHaveBeenCalledWith("personal");
     expect(html).toContain("Connect an agent");
     expect(html).toContain("Copy setup instructions");
+    expect(html).toContain("Paste into Claude Code");
+    expect(html).toContain("Approve the MCP connection");
+    expect(html).toContain("Confirm it’s ready");
+    expect(html).not.toContain("data-feed-filters");
     expect(html).not.toContain("Waiting for the first report");
   });
 
@@ -53,6 +57,7 @@ describe("feed readiness states", () => {
     fixtures.connections.mockResolvedValue([{ name: "Scout", kind: "rest" }, { name: "Claude Code", kind: "mcp" }]);
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({ workspaceId: "studio" }) }));
     expect(fixtures.connections).toHaveBeenCalledWith("studio");
+    expect(html).toContain("data-feed-filters");
     expect(html).toContain("Waiting for the first report");
     expect(html).toContain("Scout and Claude Code are connected. Nothing has been reported yet.");
     expect(html).toContain("report_action");
@@ -96,17 +101,21 @@ describe("feed readiness states", () => {
     fixtures.feed.mockResolvedValue({ actions: [{ id: "action-1", summary: "Pushed the homepage." }], nextCursor: null });
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({}) }));
     expect(fixtures.connections).not.toHaveBeenCalled();
+    expect(html).toContain("data-feed-filters");
     expect(html).toContain("Pushed the homepage.");
     expect(html).not.toContain("Waiting for the first report");
     expect(html).not.toContain("Connect an agent");
+    expect(html).not.toContain("Paste into Claude Code");
   });
 
   it("keeps a filtered empty feed on the no-match state even when a connection exists", async () => {
     fixtures.connections.mockResolvedValue([{ name: "Scout", kind: "rest" }]);
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({ search: "nothing-matches" }) }));
     expect(fixtures.connections).not.toHaveBeenCalled();
+    expect(html).toContain("data-feed-filters");
     expect(html).toContain("No matching actions");
     expect(html).not.toContain("Waiting for the first report");
+    expect(html).not.toContain("Paste into Claude Code");
   });
 });
 
