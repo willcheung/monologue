@@ -17,6 +17,23 @@
 .feed .timeline-time { font-size: 11px; white-space: nowrap; }
 .page-shell.workspace-feed { padding-top: clamp(24px, 5vw, 52px); }
 .workspace-feed .intro { margin-bottom: 24px; }
+.morning-brief { margin: 0 0 22px; padding: 18px 18px 8px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.72); overflow-wrap: anywhere; }
+.morning-brief-heading h2 { margin: 0; font-family: var(--font-display), serif; font-size: 28px; font-weight: 600; }
+.morning-brief-heading p, .morning-brief-group p, .morning-brief-item p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.morning-brief-group { margin-top: 16px; }
+.morning-brief-group h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.morning-brief-group ul { list-style: none; margin: 0; padding: 0; }
+.morning-brief-item { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.morning-brief-item > div { min-width: 0; }
+.morning-brief-item a { text-decoration: underline; text-underline-offset: 3px; }
+.morning-brief-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.morning-brief-actions button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
+.morning-brief-done li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.morning-brief-amounts { margin: 12px 0 10px; font-size: 13px; color: var(--muted); }
+.triage-tag { display: inline-flex; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #efede7; color: #66635d; font-size: 10px; font-weight: 700; text-transform: lowercase; }
+@media (max-width: 760px) {
+  .morning-brief-item { flex-direction: column; }
+}
 .workspace-feed .intro p { margin-top: 12px; font-size: 15px; }
 .workspace-feed .intro a, .feed-summary a { text-decoration: underline; text-underline-offset: 3px; }
 .filters { position: relative; margin-bottom: 10px; }

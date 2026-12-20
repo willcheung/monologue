@@ -43,6 +43,9 @@ describe("workspace migration rollout", () => {
     expect((await client.execute("SELECT id,personalOwnerId FROM Workspace WHERE id='local'")).rows).toMatchObject([{ id: "local", personalOwnerId: null }]);
     expect((await client.execute('SELECT userId,role FROM WorkspaceMember')).rows).toMatchObject([{ userId: "legacy-owner", role: "owner" }]);
     expect((await client.execute('SELECT id,workspaceId,reportedByUserId FROM Action')).rows).toMatchObject([{ id: "legacy-action", workspaceId: "legacy-workspace", reportedByUserId: "legacy-owner" }]);
+    expect((await client.execute("SELECT attention, triageState, triagedAt, triagedById, resolvedByActionId FROM Action WHERE id='legacy-action'")).rows)
+      .toMatchObject([{ attention: null, triageState: null, triagedAt: null, triagedById: null, resolvedByActionId: null }]);
+    expect(output).toContain("Applied 20261220000000_action_triage");
     expect((await client.execute('SELECT keyHash FROM ApiKey')).rows).toMatchObject([{ keyHash: "synthetic-key-hash" }]);
     expect((await client.execute('SELECT accessHash,refreshHash FROM McpOAuthToken')).rows).toMatchObject([{ accessHash: "synthetic-access-hash", refreshHash: "synthetic-refresh-hash" }]);
     expect((await client.execute("SELECT approvedScopes FROM AgentConnection WHERE id='legacy-approved'")).rows).toMatchObject([{ approvedScopes: "actions:write" }]);

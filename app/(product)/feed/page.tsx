@@ -13,6 +13,8 @@ import { apiKeyOnlyConnection } from "@/lib/reporting-connections";
 import { getSetupContext } from "@/lib/setup-context";
 import { listFeedPage } from "@/lib/feed-page";
 import { feedFilters, feedHref, feedQuery } from "@/lib/feed-query";
+import { loadMorningBrief, workspaceHasVisibleActivity } from "@/lib/morning-brief";
+import { MorningBriefPanel } from "@/components/morning-brief";
 import { detailFields } from "@/lib/timeline";
 import { actionAgent, withAgentName } from "@/lib/agent-names";
 import { db } from "@/lib/db";
@@ -32,7 +34,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const actionId = single(raw.action);
   const weekly = single(raw.briefing) === "weekly";
   const context = await requireWorkspacePage("/feed", raw.workspaceId, weekly
-    ? { briefing: "weekly" } : { ...filters, action: actionId });
+    ? { briefing: "weekly" } : { ...filters, open: undefined, action: actionId });
   const workspaceId = context.workspace.id;
   if (weekly) redirect(`/recap?workspaceId=${encodeURIComponent(workspaceId)}&briefing=weekly`);
   const queryString = feedQuery(workspaceId, filters).toString();
@@ -47,15 +49,18 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const [setup, reporting] = unfilteredEmpty
     ? await Promise.all([getSetupContext(context), listReportingConnections(workspaceId)])
     : [null, [] as Awaited<ReturnType<typeof listReportingConnections>>];
+  const showBrief = !unfilteredEmpty && (page.actions.length > 0 || await workspaceHasVisibleActivity(access));
+  const brief = showBrief ? await loadMorningBrief(workspaceId, access) : null;
 
   return <>
     <Header product signedIn={Boolean(context.user)} workspaceContext={context} />
     <main className="page-shell workspace-feed">
       <section className="intro">
         <h1>What <em>changed?</em></h1>
-        {filters.status === "attention" && <p>Actions your agents reported as failed or pending.</p>}
+        {filters.status === "attention" && <p>Open failed and pending reports that still need a decision.</p>}
         {actionId && !detail && <p role="status">This receipt is unavailable in this workspace. <Link href={`/feed?${queryString}`} replace>Dismiss</Link></p>}
       </section>
+      {brief && <MorningBriefPanel key={[...brief.needsYou, ...brief.failed, ...brief.waiting].map(item => `${item.id}:${item.triageState ?? ""}`).join("|")} initialBrief={brief} workspaceId={workspaceId} queryString={queryString} />}
       <Filters key={queryString} params={filters} workspaceId={workspaceId}
         selectedAgent={filters.agentId && page.actions.length
           ? [page.actions[0].agentName, page.actions[0].reportedByUser?.name].filter(Boolean).join(" · ")

@@ -10,6 +10,8 @@ import { utcTimeLabel } from "@/lib/use-browser-time";
 export type TimelineAction = Pick<Action, "id" | "agentName" | "summary" | "category" | "status" | "system" | "project" | "value" | "currency" | "metadata"> & {
   occurredAt: Date | string;
   reportedByUser?: { name: string } | null;
+  triageState?: string | null;
+  attention?: string | null;
 };
 
 function timeLabel(date: Date | string, localTime: boolean) {
@@ -48,6 +50,8 @@ export function ActionCard({ action, queryString = "", basePath = "/feed", local
             {exceptionalStatus && <span className={`status status-${action.status}`}>
               {action.status === "failed" ? <AlertCircle size={12} /> : <Clock3 size={12} />}{action.status}
             </span>}
+            {(action.triageState === "resolved" || action.triageState === "dismissed") &&
+              <span className="triage-tag">{action.triageState}</span>}
           </div>
           <p>{summaryWithLeadingAction(action.summary)}</p>
           {change && <div className="inline-action-change"><del>{change.before}</del><i>→</i><b>{change.after}</b></div>}

@@ -39,7 +39,7 @@ The current feed is the canonical action presentation. A timeline includes:
 
 Use the same category emoji and color mapping everywhere by going through `categoryPresentation` and `ActionIcon`. Do not let an agent choose visual formatting through its summary.
 
-Keep filter choices inline so they never cover the results. Show applied filters with individual remove controls. Clearing the search preserves the other filters. **Needs attention** groups failed and pending reports without assuming they remain unresolved. The receipt drawer keeps keyboard focus inside, closes on Escape and returns focus to the action that opened it. Copying a receipt link leaves out the sender’s search and filters.
+Keep filter choices inline so they never cover the results. Show applied filters with individual remove controls. Clearing the search preserves the other filters. **Open items** groups failed and pending reports that are still unresolved. The receipt drawer keeps keyboard focus inside, closes on Escape and returns focus to the action that opened it. Copying a receipt link leaves out the sender’s search and filters.
 
 ## Type hierarchy
 

@@ -17,13 +17,14 @@ vi.mock("@/components/scrolling-feed", () => ({
   ScrollingFeed: ({ initialPage }: { initialPage: { actions: { id: string; summary: string }[] } }) =>
     <div>{initialPage.actions.map(action => <p key={action.id}>{action.summary}</p>)}</div>,
 }));
+vi.mock("@/components/morning-brief", () => ({ MorningBriefPanel: () => <section aria-label="Morning brief">Morning brief</section> }));
 vi.mock("@/lib/workspace", () => ({ getWorkspaceContext: fixtures.context }));
 vi.mock("@/lib/feed-page", async () => {
   const actual = await vi.importActual<typeof import("@/lib/feed-page")>("@/lib/feed-page");
   return { ...actual, listFeedPage: fixtures.feed };
 });
 vi.mock("@/lib/feed-readiness", () => ({ listReportingConnections: fixtures.connections }));
-vi.mock("@/lib/db", () => ({ db: { action: { findFirst: fixtures.detail } } }));
+vi.mock("@/lib/db", () => ({ db: { action: { findFirst: fixtures.detail, findMany: async () => [] } } }));
 vi.mock("@/lib/runtime", () => ({ isCloudMode: fixtures.cloud, isWorkspaceDev: () => false }));
 vi.mock("@/lib/mcp-oauth", () => ({ mcpIssuer: () => "https://preview.example.test", mcpEnabled: () => true }));
 import FeedPage from "@/app/(product)/feed/page";
@@ -97,6 +98,7 @@ describe("feed readiness states", () => {
     const html = renderToStaticMarkup(await FeedPage({ searchParams: Promise.resolve({}) }));
     expect(fixtures.connections).not.toHaveBeenCalled();
     expect(html).toContain("Pushed the homepage.");
+    expect(html).toContain("Morning brief");
     expect(html).not.toContain("Waiting for the first report");
     expect(html).not.toContain("Connect an agent");
   });

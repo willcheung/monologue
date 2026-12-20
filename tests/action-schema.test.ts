@@ -20,6 +20,14 @@ describe("action validation", () => {
     expect(actionInputSchema.safeParse({ ...valid, internalThought:"secret" }).success).toBe(false);
   });
 
+  it("accepts optional needs_you attention and resolvesExternalId without requiring them", () => {
+    expect(actionInputSchema.parse(valid).attention).toBeUndefined();
+    expect(actionInputSchema.parse({ ...valid, status: "pending", attention: "needs_you", resolvesExternalId: "earlier-pending" })).toMatchObject({
+      attention: "needs_you", resolvesExternalId: "earlier-pending",
+    });
+    expect(actionInputSchema.safeParse({ ...valid, attention: "later" }).success).toBe(false);
+  });
+
   it("keeps provenance and agent identity server-owned", () => {
     const input = actionInputSchema.parse({ ...valid, source:"verified", agentId:"untrusted-agent" });
     const attributed = attributeSelfReportedAction(input, { id:"trusted-agent", name:"Muse" });

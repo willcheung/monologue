@@ -92,6 +92,7 @@ Route groups organize code without appearing in public URLs. The application rou
 /reports             redirect to Recap’s daily summary
 /api/auth/*           browser authentication
 /api/actions          agent ingestion and authenticated action reads
+/api/actions/[id]/triage  signed-in resolve, dismiss, or undo for a workspace report
 /api/connect/*        request, approve, and claim an automatic agent connection
 /mcp                 OAuth MCP reporting and private timeline reading
 /oauth/*             MCP registration, consent, token exchange and revocation
@@ -361,7 +362,7 @@ Owners manage invitations, members, and report settings. Members see the shared 
 
 Removing a member revokes their workspace credentials and approved connection claims while preserving action history and original person attribution. REST/MCP credentials and OAuth code/refresh exchange check current membership. Same-named assistants are resolved by workspace and connecting person. Retry deduplication uses stable agent identity when present; legacy name-based uniqueness applies only to actions without an agent ID.
 
-Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces. The daily report aggregates all visible rows by person and status and reads the newest 12 summaries in the same transaction. Links to the full list and individual totals use the same 24-hour window, ending just before the capture time. The feed’s `attention` filter includes pending and failed reports. The reporting API still accepts only `completed`, `pending` and `failed`.
+Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces. The daily report aggregates all visible rows by person and status and reads the newest 12 summaries in the same transaction. Links to the full list and individual totals use the same 24-hour window, ending just before the capture time. The feed’s `attention` filter, labeled Open items, includes pending and failed reports that are still unresolved. The reporting API still accepts only `completed`, `pending` and `failed`. Optional `attention: needs_you` marks a pending report as waiting on the user. Optional `resolvesExternalId` closes an earlier open pending report from the same agent and system.
 
 The existing report-settings persistence and entitlement helpers remain dormant for compatibility. They do not connect providers, start a scheduler or send messages. Report aggregation does not add activity events or change agent reporting behavior.
 

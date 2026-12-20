@@ -17,6 +17,11 @@ model Action {
   summary         String
   category        String
   status          String
+  attention       String?
+  triageState     String?
+  triagedAt       DateTime?
+  triagedById     String?
+  resolvedByActionId String?
   system          String
   objectType      String?
   objectName      String?
@@ -44,6 +49,7 @@ model Action {
   @@index([reportedByKeyId])
   @@index([category])
   @@index([status])
+  @@index([workspaceId, status, triageState])
   @@index([system])
   @@index([project])
 }

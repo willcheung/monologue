@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIES, SOURCES, STATUSES } from "./constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, SOURCES, STATUSES } from "./constants";
 import { currencyCode, isReceiptLink } from "./receipt";
 
 const optionalTrimmed = z.string().trim().min(1).max(500).optional();
@@ -11,6 +11,8 @@ export const actionInputSchema = z.object({
   summary: z.string().trim().min(1).max(1000),
   category: z.enum(CATEGORIES),
   status: z.enum(STATUSES),
+  attention: z.literal(ATTENTION_NEEDS_YOU).optional(),
+  resolvesExternalId: optionalTrimmed,
   system: z.string().trim().min(1).max(100),
   objectType: optionalTrimmed,
   objectName: optionalTrimmed,

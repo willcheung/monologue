@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { groupMorningBrief, morningBriefSince } from "@/lib/morning-brief";
+import { isOpenItem } from "@/lib/constants";
+
+const agent = { name: "Codex", displayName: null };
+
+function row(overrides: Record<string, unknown>) {
+  return {
+    id: "a1", agentId: "agent-1", agentName: "Codex", agent, summary: "Did a thing", status: "pending",
+    attention: null, triageState: null, system: "Email", url: "https://example.test/receipt",
+    occurredAt: new Date("2026-12-20T08:00:00Z"), triagedAt: null, reportedByUser: null,
+    ...overrides,
+  };
+}
+
+describe("morning brief grouping", () => {
+  it("starts the overnight window at 6 PM yesterday in the requested zone", () => {
+    const now = new Date("2026-12-20T15:00:00Z");
+    expect(morningBriefSince(now, "UTC").toISOString()).toBe("2026-12-19T18:00:00.000Z");
+    expect(morningBriefSince(now, "America/Los_Angeles").toISOString()).toBe("2026-12-20T02:00:00.000Z");
+  });
+
+  it("puts needs-you first, then failed and waiting, and keeps recently triaged items undoable", () => {
+    const since = new Date("2026-12-19T18:00:00Z");
+    const brief = groupMorningBrief({
+      since, timeZone: "UTC",
+      openAndRecent: [
+        row({ id: "needs", attention: "needs_you", summary: "Approve the refund" }),
+        row({ id: "fail", status: "failed", summary: "Send failed" }),
+        row({ id: "wait", summary: "Settlement pending" }),
+        row({ id: "cleared", status: "failed", triageState: "dismissed", triagedAt: new Date("2026-12-20T09:00:00Z"), summary: "Already dismissed" }),
+        row({ id: "old", status: "failed", triageState: "resolved", triagedAt: new Date("2026-12-18T09:00:00Z"), summary: "Cleared earlier" }),
+      ],
+      completed: [
+        { agentId: "agent-1", agentName: "Codex", agent },
+        { agentId: "agent-1", agentName: "Codex", agent },
+        { agentId: "agent-2", agentName: "Maya", agent: { name: "Maya", displayName: null } },
+      ],
+      amounts: [{ value: 10, currency: "USD" }, { value: 2.5, currency: "usd" }, { value: 4, currency: "EUR" }],
+    });
+    expect(brief.needsYou.map(item => item.id)).toEqual(["needs"]);
+    expect(brief.failed.map(item => item.id)).toEqual(["fail", "cleared"]);
+    expect(brief.waiting.map(item => item.id)).toEqual(["wait"]);
+    expect(brief.done).toEqual([
+      { agentId: "agent-1", agentName: "Codex", count: 2 },
+      { agentId: "agent-2", agentName: "Maya", count: 1 },
+    ]);
+    expect(brief.reportedAmounts).toEqual([
+      { currency: "EUR", total: 4, label: "€4.00" },
+      { currency: "USD", total: 12.5, label: "$12.50" },
+    ]);
+    expect(isOpenItem({ status: "failed", triageState: "dismissed" })).toBe(false);
+    expect(isOpenItem({ status: "pending", triageState: null })).toBe(true);
+  });
+});
