@@ -5,6 +5,10 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await page.goto("/feed?workspaceId=browser-empty");
   await expect(page.getByRole("heading", { name: "Connect an agent" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy setup instructions" })).toBeVisible();
+  await expect(page.getByText("Paste into Claude Code")).toBeVisible();
+  await expect(page.getByText("Approve the MCP connection")).toBeVisible();
+  await expect(page.getByText("Confirm it’s ready")).toBeVisible();
+  await expect(page.getByRole("search")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toHaveCount(0);
   await expect(page.getByText("Pending MCP")).toHaveCount(0);
   await expect(page.getByText("Revoked key")).toHaveCount(0);
@@ -15,6 +19,7 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
   await page.goto("/feed?workspaceId=browser-waiting");
   expect(await (await initialPoll).json()).toEqual({ actions: [], nextCursor: null });
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toBeVisible();
+  await expect(page.getByRole("search")).toBeVisible();
   await expect(page.getByText("Scout is connected. Nothing has been reported yet.")).toBeVisible();
   await expect(page.getByText("Fixture scout")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy prompt" })).toBeVisible();
@@ -57,6 +62,7 @@ test("distinguishes no connection, a connected agent, and a feed that already ha
 
   await page.goto("/feed?workspaceId=browser-waiting&search=nothing-matches");
   await expect(page.getByRole("heading", { name: "No matching actions" })).toBeVisible();
+  await expect(page.getByRole("search")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Waiting for the first report" })).toHaveCount(0);
 });
 
