@@ -18,6 +18,7 @@ export type ActionFilters = {
   from?: string;
   to?: string;
   search?: string;
+  open?: boolean;
 };
 
 export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WORKSPACE_ID, includeReportedName = false): Prisma.ActionWhereInput {
@@ -34,6 +35,7 @@ export function buildActionWhere(filters: ActionFilters, workspaceId = LOCAL_WOR
     ...(filters.agentId && { agentId: filters.agentId }),
     ...(filters.category && CATEGORIES.includes(filters.category as (typeof CATEGORIES)[number]) && { category: filters.category }),
     ...(filters.status && STATUSES.includes(filters.status as (typeof STATUSES)[number]) && { status: filters.status }),
+    ...(filters.open && { status: { in: ["failed", "pending"] }, triageState: null }),
     ...(filters.system && { system: filters.system }),
     ...(filters.project && { project: filters.project }),
     ...((from || to) && { occurredAt: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
@@ -78,17 +80,20 @@ export async function createAction(
   }
 
   const reporter = reportedByKeyId ? await database.apiKey.findFirst({ where: { id: reportedByKeyId, workspaceId }, select: { createdByUserId: true } }) : null;
+  const { resolvesExternalId, occurredAt, metadata, attention, ...fields } = input;
   try {
     const action = await database.action.create({
       data: {
-        ...input,
+        ...fields,
+        attention: input.status === "pending" && attention === "needs_you" ? "needs_you" : null,
         workspaceId,
         reportedByKeyId,
         reportedByUserId: reporter?.createdByUserId ?? null,
-        occurredAt: input.occurredAt ? new Date(input.occurredAt) : new Date(),
-        metadata: input.metadata as Prisma.InputJsonValue | undefined,
+        occurredAt: occurredAt ? new Date(occurredAt) : new Date(),
+        metadata: metadata as Prisma.InputJsonValue | undefined,
       },
     });
+    if (resolvesExternalId) await resolvePendingAction(database, input, workspaceId, resolvesExternalId, action.id);
     if (isCloudMode()) await activateAgentFeed(database, workspaceId, action.agentId, action.createdAt);
     return { action, duplicate: false };
   } catch (error) {
@@ -99,4 +104,32 @@ export async function createAction(
     }
     throw error;
   }
+}
+
+async function resolvePendingAction(
+  database: Pick<Prisma.TransactionClient, "action" | "apiKey" | "agent">,
+  input: ActionInput,
+  workspaceId: string,
+  resolvesExternalId: string,
+  resolvedByActionId: string,
+) {
+  const earlier = await database.action.findFirst({
+    where: {
+      workspaceId,
+      system: input.system,
+      externalId: resolvesExternalId,
+      status: "pending",
+      triageState: null,
+      id: { not: resolvedByActionId },
+      ...(input.agentId
+        ? { agentId: input.agentId }
+        : { agentName: input.agentName, agentId: null }),
+    },
+    orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+  });
+  if (!earlier) return;
+  await database.action.update({
+    where: { id: earlier.id },
+    data: { triageState: "resolved", triagedAt: new Date(), resolvedByActionId },
+  });
 }

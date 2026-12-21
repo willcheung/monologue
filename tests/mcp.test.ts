@@ -143,7 +143,7 @@ describe("MCP reporting and cross-agent timeline", () => {
     expect(timeline.actions.map(action => action.agentName)).toContain("Other review agent");
     expect(timeline.actions.map(action => action.id)).toContain(firstId);
     expect(timeline.actions.find(action => action.id === otherId)).toMatchObject({ status: "failed", url: "https://example.test/message/1" });
-    expect(timeline.actions.find(action => action.externalId === "review-pending")).toMatchObject({ status: "pending", url: "https://example.test/listing/1" });
+    expect(timeline.actions.find(action => action.externalId === "review-pending")).toMatchObject({ status: "pending", url: "https://example.test/listing/1", attention: null, triageState: null });
     for (const action of timeline.actions) {
       expect(action.source).toBe("self_reported");
       expect(action.agentName).not.toBe("Foreign review agent");
@@ -158,6 +158,31 @@ describe("MCP reporting and cross-agent timeline", () => {
     expect(timeline.actions).toHaveLength(1);
     expect(timeline.actions[0]).toMatchObject({ id: githubId, system: "GitHub", category: "code", url: "https://example.test/commit/1" });
     expect(await fixture.db.action.count()).toBe(count);
+  });
+
+  it("records needs_you, resolves an earlier pending report, and filters open items", async () => {
+    const pending = await call("report_action", {
+      verb: "Asked", summary: "Fixture: needs a decision", category: "task", status: "pending",
+      attention: "needs_you", system: "Review Board", externalId: "review-needs-you",
+    });
+    const pendingId = reportActionOutputSchema.parse(pending.structuredContent).id;
+    const finished = await call("report_action", {
+      verb: "Approved", summary: "Fixture: decision recorded", category: "task", status: "completed",
+      system: "Review Board", externalId: "review-needs-you-done", resolvesExternalId: "review-needs-you",
+    });
+    const finishedId = reportActionOutputSchema.parse(finished.structuredContent).id;
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: pendingId } })).toMatchObject({
+      status: "pending", attention: "needs_you", triageState: "resolved", resolvedByActionId: finishedId,
+    });
+    const retry = await call("report_action", {
+      verb: "Approved", summary: "Fixture: decision recorded", category: "task", status: "completed",
+      system: "Review Board", externalId: "review-needs-you-done", resolvesExternalId: "review-needs-you",
+    });
+    expect(reportActionOutputSchema.parse(retry.structuredContent)).toEqual({ success: true, id: finishedId, duplicate: true });
+    const open = readTimelineOutputSchema.parse((await call("read_timeline", { open: true, system: "Review Board" })).structuredContent);
+    expect(open.actions).toEqual([]);
+    const all = readTimelineOutputSchema.parse((await call("read_timeline", { system: "Review Board" })).structuredContent);
+    expect(all.actions.find(action => action.id === pendingId)).toMatchObject({ attention: "needs_you", triageState: "resolved" });
   });
 
   it("returns no matches and no cursor for an unmatched search", async () => {

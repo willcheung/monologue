@@ -61,7 +61,7 @@ export function ScrollingFeed({ initialPage, workspaceId, queryString }: {
     <div className="feed-summary">
       <span role="status">{actions.length} {actions.length === 1 ? "action" : "actions"}{nextCursor ? " shown" : ""}</span>
       {actions.length > 0 && !filters.status && <Link href={feedHref(workspaceId, { ...filters, status: "attention" })}
-        title="Show failed and pending actions">Needs attention</Link>}
+        title="Show open failed and pending actions">Open items</Link>}
       <form action="/feed" method="get" onSubmit={event => { event.preventDefault(); refresh(); }}>
         {Array.from(query, ([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         <button type="submit" disabled={refreshing}>

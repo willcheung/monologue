@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
     agent: params.get("agent") || undefined,
     category: params.get("category") || undefined,
     status: params.get("status") || undefined,
+    open: params.get("open") === "true" || params.get("open") === "1" ? true : undefined,
     system: params.get("system") || undefined,
     project: params.get("project") || undefined,
     from: params.get("from") || undefined,
