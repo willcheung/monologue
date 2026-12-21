@@ -62,7 +62,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         {filters.status === "attention" && <p>Open failed and pending reports that still need a decision.</p>}
         {actionId && !detail && <p role="status">This receipt is unavailable in this workspace. <Link href={`/feed?${queryString}`} replace>Dismiss</Link></p>}
       </section>
-      {brief && <MorningBriefPanel key={[...brief.needsYou, ...brief.failed, ...brief.waiting].map(item => `${item.id}:${item.triageState ?? ""}`).join("|")} initialBrief={brief} workspaceId={workspaceId} queryString={queryString} />}
+      {brief && <MorningBriefPanel key={[...brief.needsYou, ...brief.failed, ...brief.waiting].map(item => `${item.id}:${item.triageState ?? ""}`).join("|") + brief.hasntReported.map(item => item.agentId).join("|")} initialBrief={brief} workspaceId={workspaceId} queryString={queryString} />}
       {!brandNewEmpty && <Filters key={queryString} params={filters} workspaceId={workspaceId}
         selectedAgent={filters.agentId && page.actions.length
           ? [page.actions[0].agentName, page.actions[0].reportedByUser?.name].filter(Boolean).join(" · ")

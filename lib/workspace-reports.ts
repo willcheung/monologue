@@ -2,18 +2,21 @@ import { pageFeedAccess } from "./billing-access";
 import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
+import { isCloudMode } from "./runtime";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
 export const reportSettingsSchema = z.object({
   emailEnabled: z.boolean(), slackEnabled: z.boolean(), slackChannel: z.string().trim().max(80).nullable(),
   hour: z.number().int().min(0).max(23),
   timeZone: z.string().max(100).refine(value => { try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; } }),
 }).strict().refine(value => !value.slackEnabled || Boolean(value.slackChannel), { message: "Choose a Slack channel." });
-export async function saveReportSettings(workspaceId: string, userId: string, input: unknown) {
+export async function saveReportSettings(workspaceId: string, userId: string | null, input: unknown) {
   const parsed = reportSettingsSchema.safeParse(input);
   if (!parsed.success) throw new WorkspaceError("Choose a valid time, timezone, and destination.");
   return db.$transaction(async tx => {
-    const { workspace } = await requireWorkspaceAccess(tx, workspaceId, userId, true);
-    if (workspace.kind !== "shared" || workspace.plan !== "plus") throw new WorkspaceError("Scheduled email and Slack reports are included in Workspace Plus.", 403);
+    if (isCloudMode()) {
+      if (!userId) throw new WorkspaceError("Sign in to manage reports.", 401);
+      await requireWorkspaceAccess(tx, workspaceId, userId, true);
+    }
     return tx.workspaceReportSettings.upsert({ where: { workspaceId }, update: parsed.data, create: { workspaceId, ...parsed.data } });
   });
 }

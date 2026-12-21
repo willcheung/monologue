@@ -30,6 +30,8 @@ export type AgentCardData = {
   systems: string[];
   mostLikely: string;
   connectedToMonologue: boolean;
+  expectedEveryHours?: number | null;
+  silencedAt?: Date | null;
 };
 
 export function AgentCard({ agent, editable, children }: { agent: AgentCardData; editable: boolean; children?: ReactNode }) {
@@ -54,6 +56,7 @@ export function AgentCard({ agent, editable, children }: { agent: AgentCardData;
     </div>
     </>}
     {agent.isGrokBotSubAgent && <small className="agent-shared-connection">Reports through a shared connection.</small>}
+    {agent.expectedEveryHours != null && <small className="agent-watch-status">{agent.silencedAt ? "Watch paused" : agent.expectedEveryHours === 24 ? "Watched daily" : `Watched every ${agent.expectedEveryHours}h`}</small>}
     {children}
   </article>;
 }

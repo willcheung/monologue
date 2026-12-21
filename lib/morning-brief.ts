@@ -1,8 +1,12 @@
-import { actionAgent, withAgentName } from "./agent-names";
+import { actionAgent, agentDisplayName, withAgentName } from "./agent-names";
 import type { WorkspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { isOpenItem } from "./constants";
 import { formatAmount } from "./receipt";
+import { isAgentOverdue, silenceMessage, watchTimeZone } from "./silence-watchdog";
+import { instantForZonedLocal, validTimeZone, zonedParts } from "./zoned-time";
+
+export { validTimeZone };
 
 export type MorningBriefItem = {
   id: string;
@@ -24,12 +28,20 @@ export type MorningBriefDoneGroup = {
   count: number;
 };
 
+export type MorningBriefSilence = {
+  agentId: string;
+  agentName: string;
+  lastReportedAt: string | null;
+  message: string;
+};
+
 export type MorningBrief = {
   since: string;
   timeZone: string;
   needsYou: MorningBriefItem[];
   failed: MorningBriefItem[];
   waiting: MorningBriefItem[];
+  hasntReported: MorningBriefSilence[];
   done: MorningBriefDoneGroup[];
   doneCount: number;
   reportedAmounts: { currency: string; total: number; label: string }[];
@@ -40,35 +52,6 @@ const briefSelect = {
   attention: true, triageState: true, system: true, url: true, occurredAt: true, triagedAt: true,
   reportedByUser: { select: { name: true } },
 } as const;
-
-export function validTimeZone(value: string | null | undefined) {
-  if (!value) return null;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-function zonedParts(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-  }).formatToParts(date);
-  const read = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value);
-  return { year: read("year"), month: read("month"), day: read("day"), hour: read("hour"), minute: read("minute"), second: read("second") };
-}
-
-function instantForZonedLocal(timeZone: string, year: number, month: number, day: number, hour: number) {
-  let utc = Date.UTC(year, month - 1, day, hour, 0, 0);
-  for (let i = 0; i < 4; i++) {
-    const parts = zonedParts(new Date(utc), timeZone);
-    const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-    utc += Date.UTC(year, month - 1, day, hour, 0, 0) - asUtc;
-  }
-  return new Date(utc);
-}
 
 // Overnight window starts at 6:00 PM yesterday in the requested time zone.
 export function morningBriefSince(now = new Date(), timeZone = "UTC") {
@@ -122,6 +105,7 @@ export function groupMorningBrief(input: {
     since: input.since.toISOString(),
     timeZone: input.timeZone,
     needsYou, failed, waiting,
+    hasntReported: [],
     done: [...counts.values()].sort((a, b) => b.count - a.count || a.agentName.localeCompare(b.agentName)),
     doneCount: input.completed.length,
     reportedAmounts: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({
@@ -156,7 +140,64 @@ export async function loadMorningBrief(
       select: { value: true, currency: true },
     }),
   ]);
-  return groupMorningBrief({ since, timeZone, openAndRecent, completed, amounts });
+  const brief = groupMorningBrief({ since, timeZone, openAndRecent, completed, amounts });
+  brief.hasntReported = await loadOverdueWatchedAgents(workspaceId, access, { now });
+  return brief;
+}
+
+export async function workspaceWatchTimeZone(workspaceId: string) {
+  const settings = await db.workspaceReportSettings.findUnique({
+    where: { workspaceId }, select: { timeZone: true },
+  });
+  return validTimeZone(settings?.timeZone) ?? "UTC";
+}
+
+export async function loadOverdueWatchedAgents(
+  workspaceId: string,
+  access: WorkspaceFeedAccess,
+  options: { now?: Date; workspaceTimeZone?: string | null } = {},
+): Promise<MorningBriefSilence[]> {
+  const now = options.now ?? new Date();
+  const workspaceTimeZone = validTimeZone(options.workspaceTimeZone) ?? await workspaceWatchTimeZone(workspaceId);
+  const agents = await db.agent.findMany({
+    where: { workspaceId, deletedAt: null, expectedEveryHours: { not: null }, silencedAt: null },
+    select: {
+      id: true, name: true, displayName: true, expectedEveryHours: true, expectedByHour: true,
+      graceMinutes: true, watchTimeZone: true, silencedAt: true, createdAt: true, feedEligibleAt: true,
+    },
+  });
+  const watched = agents.filter(agent => access.accessFor(agent.id, agent.feedEligibleAt !== null) !== "locked");
+  if (watched.length === 0) return [];
+  const latest = await db.action.groupBy({
+    by: ["agentId"],
+    where: { workspaceId, agentId: { in: watched.map(agent => agent.id) } },
+    _max: { occurredAt: true },
+  });
+  const lastByAgent = new Map(latest.map(row => [row.agentId, row._max.occurredAt]));
+  return watched.flatMap(agent => {
+    const lastReportedAt = lastByAgent.get(agent.id) ?? null;
+    if (!isAgentOverdue({
+      agent, lastReportedAt, now, workspaceTimeZone,
+      billingLocked: access.accessFor(agent.id, agent.feedEligibleAt !== null) === "locked",
+    })) return [];
+    const agentName = agentDisplayName(agent);
+    const zone = watchTimeZone(agent, workspaceTimeZone);
+    return [{
+      agentId: agent.id,
+      agentName,
+      lastReportedAt: lastReportedAt?.toISOString() ?? null,
+      message: silenceMessage(agentName, lastReportedAt, zone),
+    }];
+  }).sort((a, b) => a.agentName.localeCompare(b.agentName));
+}
+
+export function morningBriefOpenCount(brief: MorningBrief) {
+  const open = (items: MorningBriefItem[]) => items.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length;
+  return open(brief.needsYou) + open(brief.failed) + open(brief.waiting);
+}
+
+export function isQuietMorningBrief(brief: MorningBrief) {
+  return brief.doneCount === 0 && morningBriefOpenCount(brief) === 0 && brief.hasntReported.length === 0;
 }
 
 export async function workspaceHasVisibleActivity(access: WorkspaceFeedAccess) {
