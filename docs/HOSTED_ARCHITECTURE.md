@@ -77,6 +77,9 @@ Route groups organize code without appearing in public URLs. The application rou
 /integrations/[slug] public platform-specific setup guide
 /templates           public starter prompts for existing agents
 /sitemap.xml         public-page discovery only
+/llms.txt            short agent discovery index
+/llms-full.txt       complete developer and agent reference
+/robots.txt          crawl rules for public pages
 /sign-in             create an account or return to Monologue Agent Feed
 /welcome             optional agent setup guide
 /connect             approve a short-lived agent connection
