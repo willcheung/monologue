@@ -41,6 +41,7 @@ describe("morning brief grouping", () => {
     expect(brief.needsYou.map(item => item.id)).toEqual(["needs"]);
     expect(brief.failed.map(item => item.id)).toEqual(["fail", "cleared"]);
     expect(brief.waiting.map(item => item.id)).toEqual(["wait"]);
+    expect(brief.hasntReported).toEqual([]);
     expect(brief.done).toEqual([
       { agentId: "agent-1", agentName: "Codex", count: 2 },
       { agentId: "agent-2", agentName: "Maya", count: 1 },

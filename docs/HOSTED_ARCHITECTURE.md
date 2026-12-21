@@ -27,6 +27,7 @@ Implemented in the application:
 - optional OAuth MCP reporting and timeline reading under one workspace-scoped connection approval
 - personal and shared workspaces, member invitations, workspace selection, and person attribution
 - private daily workspace summaries and contextual prompts for agent-generated briefings
+- expected agent schedules, a silence watchdog, and an optional morning email
 
 ## Repository policy
 
@@ -88,8 +89,12 @@ Route groups organize code without appearing in public URLs. The application rou
 /workspaces          list and select workspaces, create shared workspaces, invite or delete as owner
 /settings/workspaces redirect to /workspaces
 /settings/workspace  selected workspace: invite and manage members
+/settings/reports    morning email settings for personal and shared workspaces
 /join                accept an email-bound workspace invitation
 /reports             redirect to Recap’s daily summary
+/api/agents/[agentId]/schedule  signed-in expected schedule for a workspace agent
+/api/agents/[agentId]/watch     signed-in pause or resume for a watched agent
+/api/cron/morning-brief         hourly morning email, authorized by CRON_SECRET
 /api/auth/*           browser authentication
 /api/actions          agent ingestion and authenticated action reads
 /api/actions/[id]/triage  signed-in resolve, dismiss, or undo for a workspace report
@@ -364,7 +369,7 @@ Removing a member revokes their workspace credentials and approved connection cl
 
 Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces. The daily report aggregates all visible rows by person and status and reads the newest 12 summaries in the same transaction. Links to the full list and individual totals use the same 24-hour window, ending just before the capture time. The feed’s `attention` filter, labeled Open items, includes pending and failed reports that are still unresolved. The reporting API still accepts only `completed`, `pending` and `failed`. Optional `attention: needs_you` marks a pending report as waiting on the user. Optional `resolvesExternalId` closes an earlier open pending report from the same agent and system.
 
-The existing report-settings persistence and entitlement helpers remain dormant for compatibility. They do not connect providers, start a scheduler or send messages. Report aggregation does not add activity events or change agent reporting behavior.
+Workspace owners can turn on a morning email for personal and shared workspaces. Delivery uses the existing Resend sender when `RESEND_API_KEY` and `MONOLOGUE_EMAIL_FROM` are configured. An hourly Vercel cron calls `/api/cron/morning-brief`. The route fails closed unless `CRON_SECRET` is set, and it accepts only `Authorization: Bearer <CRON_SECRET>`. Overdue watched agents are computed on read from the expected schedule, last report, grace period, and time zone. Copy says an agent hasn't reported; it does not claim the agent failed to run. Apply the additive `20261221000000_silence_watchdog` migration before enabling the cron.
 
 Recap generates copyable weekly briefing, project catch-up and coordination-check prompts for the displayed workspace and the same seven calendar days, including timezone and daylight-saving boundaries. Every prompt includes this instance's MCP setup, reuses an existing connection when available, and uses the same combined read-and-write setup prompt if missing. The agent handles connection setup through its supported secure flow; the UI has no separate connection checklist and does not preflight a browser account's connection inventory. Disabled MCP instructs the agent to stop and ask for instance setup. Each prompt requests paginated read_timeline results, scoped report links and a distinction between reported facts and inferences. Supporting links carry an explicit workspace ID resolved against current membership. Older `/reports` links forward their workspace to Recap’s daily section, where membership is checked before any report query. Recap also checks explicit workspace links against current membership. Old weekly-briefing feed links redirect to Recap. Prompt copying does not authorize reading or execute work.
 
@@ -403,7 +408,7 @@ Vercel Git deployment is enabled only for `main`. Development branches use the i
 
 ## Invitation welcome and outgoing email
 
-Creating an invitation sends a transactional email when `RESEND_API_KEY` and `MONOLOGUE_EMAIL_FROM` are configured. `MONOLOGUE_EMAIL_REPLY_TO` is optional. Verify the sender domain with Resend first; preserve existing inbound-forwarding MX records and use only the sending provider’s required DKIM/return-path records. Sending uses the fixed Resend HTTPS API with a bounded timeout and per-invitation idempotency key, after owner, email and free-seat checks. New credentials are server-only. Local sample development never sends real email. No scheduler, newsletter or signup-tracking service is added.
+Creating an invitation sends a transactional email when `RESEND_API_KEY` and `MONOLOGUE_EMAIL_FROM` are configured. `MONOLOGUE_EMAIL_REPLY_TO` is optional. Verify the sender domain with Resend first; preserve existing inbound-forwarding MX records and use only the sending provider’s required DKIM/return-path records. Sending uses the fixed Resend HTTPS API with a bounded timeout and per-invitation idempotency key, after owner, email and free-seat checks. New credentials are server-only. Local sample development never sends real email. Invitation mail stays transactional. The optional morning brief uses the same Resend sender and does not add a newsletter or signup-tracking service.
 
 The invitation remains valid if sending cannot be confirmed; the owner receives its copyable link and a truthful status. Provider acceptance confirms sending, not inbox delivery. An unconfigured self-hosted installation keeps the manual-link flow. No raw invitation token is stored in the database; email providers necessarily process the intended recipient, inviter/workspace names and the private join link. Operator privacy disclosures should identify the outgoing provider before enabling it. Resend open/click tracking should remain disabled for these private links.
 

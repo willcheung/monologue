@@ -30,6 +30,11 @@
 .morning-brief-actions button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
 .morning-brief-done li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .morning-brief-amounts { margin: 12px 0 10px; font-size: 13px; color: var(--muted); }
+.agent-schedule { margin: 28px 0; padding: 22px 0; border-top: 1px solid var(--line); }
+.agent-schedule h2 { margin: 6px 0 8px; font-family: var(--font-display), serif; font-size: 28px; }
+.agent-schedule p { color: var(--muted); line-height: 1.6; }
+.agent-schedule-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.agent-watch-status { display: block; margin-top: 8px; color: var(--muted); }
 .triage-tag { display: inline-flex; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #efede7; color: #66635d; font-size: 10px; font-weight: 700; text-transform: lowercase; }
 @media (max-width: 760px) {
   .morning-brief-item { flex-direction: column; }

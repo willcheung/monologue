@@ -165,6 +165,11 @@ model Agent {
   billingLegacyAccess Boolean @default(false)
   connectedByUserId String?
   connectedByUser   User?     @relation("AgentConnector", fields: [connectedByUserId], references: [id], onDelete: SetNull)
+  expectedEveryHours Int?
+  expectedByHour    Int?
+  graceMinutes      Int       @default(60)
+  watchTimeZone     String?
+  silencedAt        DateTime?
   apiKeys           ApiKey[]
   actions           Action[]
   createdAt         DateTime  @default(now())
@@ -334,5 +339,6 @@ model WorkspaceReportSettings {
   slackChannel String?
   hour Int @default(9)
   timeZone String @default("America/Los_Angeles")
+  lastSentAt DateTime?
   updatedAt DateTime @updatedAt
 }

@@ -46,6 +46,12 @@ describe("workspace migration rollout", () => {
     expect((await client.execute("SELECT attention, triageState, triagedAt, triagedById, resolvedByActionId FROM Action WHERE id='legacy-action'")).rows)
       .toMatchObject([{ attention: null, triageState: null, triagedAt: null, triagedById: null, resolvedByActionId: null }]);
     expect(output).toContain("Applied 20261220000000_action_triage");
+    expect(output).toContain("Applied 20261221000000_silence_watchdog");
+    expect((await client.execute("SELECT expectedEveryHours, expectedByHour, graceMinutes, watchTimeZone, silencedAt FROM Agent WHERE id='legacy-agent'")).rows)
+      .toMatchObject([{ expectedEveryHours: null, expectedByHour: null, graceMinutes: 60, watchTimeZone: null, silencedAt: null }]);
+    await client.execute(`INSERT INTO WorkspaceReportSettings (workspaceId, emailEnabled, slackEnabled, hour, timeZone, updatedAt) VALUES ('legacy-workspace', 0, 0, 9, 'America/Los_Angeles', CURRENT_TIMESTAMP)`);
+    expect((await client.execute("SELECT lastSentAt FROM WorkspaceReportSettings WHERE workspaceId='legacy-workspace'")).rows)
+      .toMatchObject([{ lastSentAt: null }]);
     expect((await client.execute('SELECT keyHash FROM ApiKey')).rows).toMatchObject([{ keyHash: "synthetic-key-hash" }]);
     expect((await client.execute('SELECT accessHash,refreshHash FROM McpOAuthToken')).rows).toMatchObject([{ accessHash: "synthetic-access-hash", refreshHash: "synthetic-refresh-hash" }]);
     expect((await client.execute("SELECT approvedScopes FROM AgentConnection WHERE id='legacy-approved'")).rows).toMatchObject([{ approvedScopes: "actions:write" }]);

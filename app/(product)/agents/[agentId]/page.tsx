@@ -8,7 +8,9 @@ import { FeedTimeline } from "@/components/feed-timeline";
 import { Header } from "@/components/header";
 import { WorkspaceActivityButton } from "@/components/workspace-activity-button";
 import { StaticShareCard, type ShareCardData } from "@/components/static-share-card";
+import { AgentScheduleForm } from "@/components/agent-schedule-form";
 import { getAccessibleAgentWorkspaceId, getAgentProfile } from "@/lib/agents";
+import { workspaceWatchTimeZone } from "@/lib/morning-brief";
 import { categoryPresentation } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { getWorkspaceContext } from "@/lib/workspace";
@@ -48,6 +50,7 @@ export default async function AgentProfilePage({ params, searchParams }: { param
   }
   const profile = await getAgentProfile(context.workspace.id, agentId);
   if (!profile) notFound();
+  const defaultTimeZone = await workspaceWatchTimeZone(context.workspace.id);
   const detail = actionId ? await db.action.findFirst({ where: { id: actionId, AND: [access.where, { agentId }] }, select: detailFields }) : null;
   const description = profile.description ?? `${profile.platform ?? profile.name} agent with a track record in your Monologue Agent Feed.`;
   const profileShareData: ShareCardData = {
@@ -71,6 +74,19 @@ export default async function AgentProfilePage({ params, searchParams }: { param
         <div><span className="kicker">{profile.platform ?? "AI agent"}</span><h1>{profile.name}</h1>{profile.connectedByName && <p className="action-person">{profile.connectedByName}&apos;s assistant</p>}<p>{description}</p><small><CheckCircle2 size={14} />{profile.connectedToMonologue ? "Connected to Monologue Agent Feed" : "Seen in your action history"}</small></div>
         <StaticShareCard data={profileShareData} label="Share profile" />
       </section>
+
+      {access.accessFor(agentId, true) !== "locked" && <AgentScheduleForm
+        agentId={profile.id}
+        workspaceId={context.workspace.id}
+        defaultTimeZone={defaultTimeZone}
+        initial={{
+          expectedEveryHours: profile.expectedEveryHours,
+          expectedByHour: profile.expectedByHour,
+          graceMinutes: profile.graceMinutes,
+          watchTimeZone: profile.watchTimeZone,
+          silencedAt: profile.silencedAt?.toISOString() ?? null,
+        }}
+      />}
 
       <section className="agent-overview" aria-label="Agent overview">
         <div><strong>{profile.totalActions}</strong><span>Total actions</span></div>

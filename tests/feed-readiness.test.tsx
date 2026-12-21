@@ -24,7 +24,11 @@ vi.mock("@/lib/feed-page", async () => {
   return { ...actual, listFeedPage: fixtures.feed };
 });
 vi.mock("@/lib/feed-readiness", () => ({ listReportingConnections: fixtures.connections }));
-vi.mock("@/lib/db", () => ({ db: { action: { findFirst: fixtures.detail, findMany: async () => [] } } }));
+vi.mock("@/lib/db", () => ({ db: {
+  action: { findFirst: fixtures.detail, findMany: async () => [], groupBy: async () => [] },
+  agent: { findMany: async () => [] },
+  workspaceReportSettings: { findUnique: async () => null },
+} }));
 vi.mock("@/lib/runtime", () => ({ isCloudMode: fixtures.cloud, isWorkspaceDev: () => false }));
 vi.mock("@/lib/mcp-oauth", () => ({ mcpIssuer: () => "https://preview.example.test", mcpEnabled: () => true }));
 import FeedPage from "@/app/(product)/feed/page";

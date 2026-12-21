@@ -289,11 +289,11 @@ describe("shared workspaces", () => {
     await removeWorkspaceMember(workspace.id, "owner", "member");
     expect(await authenticateApiRequest(bearer(claim.key))).toBeNull();
   });
-  it("enforces paid reports and owner-only settings on the server", async () => {
-    const workspace = await createSharedWorkspace("owner", "Paid report settings");
+  it("lets every workspace owner save morning email settings and rejects members", async () => {
+    const personal = await ensurePersonalWorkspace("owner");
+    expect(await saveReportSettings(personal.id, "owner", settings)).toMatchObject(settings);
+    const workspace = await createSharedWorkspace("owner", "Shared report settings");
     await fixture.db.workspaceMember.create({ data: { workspaceId: workspace.id, userId: "member" } });
-    await expect(saveReportSettings(workspace.id, "owner", settings)).rejects.toThrow("Workspace Plus");
-    await fixture.db.workspace.update({ where: { id: workspace.id }, data: { plan: "plus" } });
     await expect(saveReportSettings(workspace.id, "member", settings)).rejects.toThrow("don't have access");
     await expect(saveReportSettings(workspace.id, "owner", { ...settings, timeZone: "invalid-timezone" })).rejects.toThrow("valid time");
     expect(await saveReportSettings(workspace.id, "owner", settings)).toMatchObject(settings);

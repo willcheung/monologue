@@ -52,6 +52,46 @@ function BriefItem({ item, workspaceId, queryString }: { item: MorningBriefItem;
   </li>;
 }
 
+function SilenceGroup({ items, workspaceId }: { items: MorningBrief["hasntReported"]; workspaceId: string }) {
+  const router = useRouter();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  if (items.length === 0) return null;
+
+  async function pause(agentId: string) {
+    setBusyId(agentId);
+    setError("");
+    try {
+      const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/watch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
+        body: JSON.stringify({ paused: true }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not pause this watch.");
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not pause this watch.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return <section className="morning-brief-group">
+    <h3>Hasn&apos;t reported</h3>
+    <p>A missing report can be a false alarm if the agent ran without reporting.</p>
+    <ul>{items.map(item => <li key={item.agentId} className="morning-brief-item">
+      <div>
+        <Link href={feedHref(workspaceId, { agentId: item.agentId })}>{item.message}</Link>
+      </div>
+      <div className="morning-brief-actions">
+        <button type="button" disabled={busyId === item.agentId} onClick={() => void pause(item.agentId)}>Pause watch</button>
+      </div>
+    </li>)}</ul>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
 function BriefGroup({ title, items, workspaceId, queryString }: {
   title: string; items: MorningBriefItem[]; workspaceId: string; queryString: string;
 }) {
@@ -89,6 +129,7 @@ export function MorningBriefPanel({ initialBrief, workspaceId, queryString }: {
     <BriefGroup title="Needs you" items={brief.needsYou} workspaceId={workspaceId} queryString={queryString} />
     <BriefGroup title="Failed" items={brief.failed} workspaceId={workspaceId} queryString={queryString} />
     <BriefGroup title="Waiting elsewhere" items={brief.waiting} workspaceId={workspaceId} queryString={queryString} />
+    <SilenceGroup items={brief.hasntReported ?? []} workspaceId={workspaceId} />
     <section className="morning-brief-group">
       <h3>Done</h3>
       {brief.doneCount === 0
