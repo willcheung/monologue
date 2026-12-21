@@ -36,6 +36,13 @@
 }
 .workspace-feed .intro p { margin-top: 12px; font-size: 15px; }
 .workspace-feed .intro a, .feed-summary a { text-decoration: underline; text-underline-offset: 3px; }
+.workspace-feed .empty:has(.agent-setup-chooser) { padding: 48px 28px 36px; }
+.workspace-feed .empty:has(.agent-setup-chooser) h2 { font-size: 30px; line-height: 1.1; }
+.workspace-feed .empty .agent-setup-chooser { margin: 18px auto 8px; max-width: 640px; }
+.workspace-feed .empty .agent-setup-steps p { margin: 6px 0 0; }
+.workspace-feed .empty .agent-setup-note { margin: 24px 0 0; }
+.workspace-feed .empty .agent-setup-details p { margin: 8px 0 0; }
+.workspace-feed .empty:has(.agent-setup-chooser) .api-key-aside { max-width: 640px; margin: 20px auto 0; text-align: left; }
 .filters { position: relative; margin-bottom: 10px; }
 
 .search-box, .filter-menu summary {
@@ -259,6 +266,7 @@ html:has(.drawer-layer[open]) { overflow: hidden; }
   .filters:has(summary b) .search-box { margin-right: 126px; }
   .filter-menu summary { padding-inline: 10px; gap: 6px; }
   .workspace-feed .intro { margin-bottom: 18px; }
+  .workspace-feed .empty:has(.agent-setup-chooser) { padding: 32px 16px 28px; }
 }
 @media (max-width: 365px) {
   .filter-grid { grid-template-columns: minmax(0, 1fr); }

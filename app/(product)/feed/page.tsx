@@ -5,8 +5,9 @@ import { ActionDetail } from "@/components/action-detail";
 import { ScrollingFeed } from "@/components/scrolling-feed";
 import { Filters } from "@/components/filters";
 import { Header } from "@/components/header";
-import { AgentConnectControl } from "@/components/agent-connect-control";
+import { AgentSetupPanel } from "@/components/agent-setup-panel";
 import { ApiKeyAside } from "@/components/api-key-aside";
+import { FeedArrival } from "@/components/feed-arrival";
 import { FeedWaiting } from "@/components/feed-waiting";
 import { listReportingConnections } from "@/lib/feed-readiness";
 import { apiKeyOnlyConnection } from "@/lib/reporting-connections";
@@ -49,6 +50,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const [setup, reporting] = unfilteredEmpty
     ? await Promise.all([getSetupContext(context), listReportingConnections(workspaceId)])
     : [null, [] as Awaited<ReturnType<typeof listReportingConnections>>];
+  const brandNewEmpty = unfilteredEmpty && reporting.length === 0;
   const showBrief = !unfilteredEmpty && (page.actions.length > 0 || await workspaceHasVisibleActivity(access));
   const brief = showBrief ? await loadMorningBrief(workspaceId, access) : null;
 
@@ -61,10 +63,10 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         {actionId && !detail && <p role="status">This receipt is unavailable in this workspace. <Link href={`/feed?${queryString}`} replace>Dismiss</Link></p>}
       </section>
       {brief && <MorningBriefPanel key={[...brief.needsYou, ...brief.failed, ...brief.waiting].map(item => `${item.id}:${item.triageState ?? ""}`).join("|")} initialBrief={brief} workspaceId={workspaceId} queryString={queryString} />}
-      <Filters key={queryString} params={filters} workspaceId={workspaceId}
+      {!brandNewEmpty && <Filters key={queryString} params={filters} workspaceId={workspaceId}
         selectedAgent={filters.agentId && page.actions.length
           ? [page.actions[0].agentName, page.actions[0].reportedByUser?.name].filter(Boolean).join(" · ")
-          : undefined} />
+          : undefined} />}
       <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
       {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
         ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
@@ -73,8 +75,9 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
           {!access.locked && !setup && <p>Try a different search or <Link href={feedHref(workspaceId)}>show all actions</Link>.</p>}
           {access.locked && (context.role === "owner" ? <Link href="/settings/subscription">Review upgrade</Link> : <p>The workspace owner can unlock this activity.</p>)}
           {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
-          {setup && <AgentConnectControl instanceUrl={setup.origin} mcpUrl={setup.mcpAvailable ? setup.mcpUrl : undefined} basePrompt={setup.prompt} />}
+          {setup && <AgentSetupPanel setup={setup} />}
           {setup?.mcpAvailable && <ApiKeyAside />}
+          {brandNewEmpty && <FeedArrival workspaceId={workspaceId} />}
         </div>}</section>}
     </main>
     {detail && <ActionDetail action={withAgentName(detail)} workspaceId={workspaceId} closeHref={`/feed?${queryString}`} />}
