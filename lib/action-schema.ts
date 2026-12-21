@@ -26,6 +26,19 @@ export const actionInputSchema = z.object({
 
 export type ActionInput = z.infer<typeof actionInputSchema>;
 
+function isRestDateBound(value: string) {
+  return !Number.isNaN(new Date(value).getTime());
+}
+
+export const actionListQuerySchema = z.object({
+  category: z.enum(CATEGORIES).optional(),
+  status: z.enum(STATUSES).optional(),
+  from: z.string().refine(isRestDateBound, "Use YYYY-MM-DD or an ISO timestamp with a timezone.").optional(),
+  to: z.string().refine(isRestDateBound, "Use YYYY-MM-DD or an ISO timestamp with a timezone.").optional(),
+});
+
+export type ActionListQuery = z.infer<typeof actionListQuerySchema>;
+
 export function attributeSelfReportedAction(input: ActionInput, agent: { id: string; name: string }): ActionInput {
   return { ...input, agentId: agent.id, agentName: agent.name, source: "self_reported" };
 }
