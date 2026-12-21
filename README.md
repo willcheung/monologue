@@ -206,7 +206,7 @@ The cookie is HTTP-only, `SameSite=Lax`, and limited to the site host, so it is 
 
 ## Reviewing reports
 
-Search and filters apply to the workspace shown in the header. Select an agent by its name and the person who connected it. Remove a single filter to widen a search, or choose **Clear all filters** to start over in the same workspace. **Needs attention** shows pending and failed reports. **Refresh** checks for new reports without changing workspaces.
+Search and filters apply to the workspace shown in the header. Select an agent by its name and the person who connected it. Remove a single filter to widen a search, or choose **Clear all filters** to start over in the same workspace. **Open items** shows pending and failed reports that are still unresolved. **Refresh** checks for new reports without changing workspaces. When the workspace has activity, the feed opens with a morning brief of what needs you, what failed, what is waiting elsewhere, and what got done since 6:00 PM yesterday.
 
 Dates selected in the feed include the full day in your browser’s time zone. Recap links keep their exact time window when you change another filter. The daily report counts all visible reports in the last 24 hours, shows the newest 12 and links to the full list. Select a count to review the reports behind it.
 
@@ -221,9 +221,10 @@ REST reporting works in single-user mode with the configured key. OAuth MCP requ
 Both routes require `Authorization: Bearer <MONOLOGUE_API_KEY>`.
 
 - `POST /api/actions` validates and creates an action. Required fields: `agentName`, `verb`, `summary`, `category`, `status`, and `system`.
-- `GET /api/actions` returns newest first and accepts `agent`, `category`, `status`, `system`, `project`, `from`, `to`, and `search` query parameters.
+- `GET /api/actions` returns newest first and accepts `agent`, `category`, `status`, `open`, `system`, `project`, `from`, `to`, and `search` query parameters. `open=true` returns failed or pending reports that are still unresolved.
+- `POST /api/actions/:id/triage` lets a signed-in workspace member mark a visible failed or pending report `resolved` or `dismissed`, or send `null` to undo.
 
-REST date-only bounds such as `2026-10-02` use inclusive UTC days. Use timestamps with an explicit offset to query an exact interval. The browser’s **Needs attention** shortcut combines two statuses. Submit an individual status when reporting an action.
+REST date-only bounds such as `2026-10-02` use inclusive UTC days. Use timestamps with an explicit offset to query an exact interval. The browser’s **Open items** shortcut combines failed and pending reports that are still unresolved. Submit an individual status when reporting an action.
 
 Hosted automatic connection uses three short-lived endpoints:
 

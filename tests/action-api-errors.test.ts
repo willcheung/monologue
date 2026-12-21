@@ -10,7 +10,7 @@ import {
   unauthorizedActionError,
 } from "@/lib/action-api-errors";
 import { actionInputSchema, actionListQuerySchema } from "@/lib/action-schema";
-import { CATEGORIES, SOURCES, STATUSES } from "@/lib/constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, SOURCES, STATUSES } from "@/lib/constants";
 
 describe("action API self-healing errors", () => {
   it("keeps the unauthorized shape and points agents at MCP and API-key setup", () => {
@@ -52,6 +52,15 @@ describe("action API self-healing errors", () => {
     const body = invalidActionError(parsed.error, input);
     expect(body.allowedValues).toEqual({ source: [...SOURCES] });
     expect(body.example).toBeUndefined();
+  });
+
+  it("includes attention allowed values from the schema constants", () => {
+    const input = { ...MINIMAL_ACTION_EXAMPLE, attention: "later" };
+    const parsed = actionInputSchema.safeParse(input);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    const body = invalidActionError(parsed.error, input);
+    expect(body.allowedValues).toEqual({ attention: [ATTENTION_NEEDS_YOU] });
   });
 
   it("adds an example when the JSON body is missing or not an object", () => {

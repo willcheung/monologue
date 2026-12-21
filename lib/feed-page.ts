@@ -20,7 +20,7 @@ export function decodeFeedCursor(value: string) {
 export async function listFeedPage(workspaceId: string, filters: ActionFilters, access: WorkspaceFeedAccess, cursor?: z.infer<typeof cursorSchema>) {
   const where = { AND: [access.where, buildActionWhere(filters, workspaceId)] };
   // A review shortcut, never an extra status that agents can report.
-  if (filters.status === "attention") where.AND.push({ status: { in: ["failed", "pending"] } });
+  if (filters.status === "attention") where.AND.push({ status: { in: ["failed", "pending"] }, triageState: null });
   if (cursor) {
     const { occurredAt, createdAt, id } = cursor;
     // The leading timestamp range lets SQLite seek directly into the timeline index.

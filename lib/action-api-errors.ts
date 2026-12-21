@@ -1,5 +1,5 @@
 import type { ZodError } from "zod";
-import { CATEGORIES, SOURCES, STATUSES } from "./constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, SOURCES, STATUSES } from "./constants";
 import { MCP_URL, PUBLIC_MONOLOGUE_ORIGIN } from "./setup-prompt";
 
 export const ACTION_API_DOCS = `${PUBLIC_MONOLOGUE_ORIGIN}/developers`;
@@ -21,6 +21,7 @@ const ENUM_ALLOWED_VALUES = {
   category: CATEGORIES,
   status: STATUSES,
   source: SOURCES,
+  attention: [ATTENTION_NEEDS_YOU],
 } as const;
 
 type EnumField = keyof typeof ENUM_ALLOWED_VALUES;

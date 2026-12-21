@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
     agent: params.get("agent") || undefined,
     category: query.data.category,
     status: query.data.status,
+    open: params.get("open") === "true" || params.get("open") === "1" ? true : undefined,
     system: params.get("system") || undefined,
     project: params.get("project") || undefined,
     from: query.data.from,

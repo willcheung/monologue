@@ -11,6 +11,7 @@ export const readTimelineSchema = z.object({
   agentName: optionalFilter, agentId: optionalFilter,
   system: optionalFilter, project: optionalFilter,
   category: z.enum(CATEGORIES).optional(), status: z.enum(STATUSES).optional(),
+  open: z.boolean().optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   limit: z.number().int().min(1).max(100).default(25),
@@ -21,6 +22,7 @@ export const readTimelineOutputSchema = z.object({
   actions: z.array(z.object({
     id: z.string(), agentId: z.string().nullable(), agentName: z.string(),
     verb: z.string(), summary: z.string(), category: z.string(), status: z.string(), system: z.string(),
+    attention: z.string().nullable(), triageState: z.string().nullable(),
     objectType: z.string().nullable(), objectName: z.string().nullable(), project: z.string().nullable(),
     externalId: z.string().nullable(), value: z.number().nullable(), currency: z.string().nullable(),
     url: z.string().nullable(), source: z.string(), occurredAt: z.string(),
@@ -43,6 +45,7 @@ export async function readTimeline(input: z.infer<typeof readTimelineSchema>, wo
     ] }] : [])] },
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: input.limit + 1,
     select: { id: true, agentId: true, agentName: true, agent: actionAgent, verb: true, summary: true, category: true, status: true,
+      attention: true, triageState: true,
       system: true, objectType: true, objectName: true, project: true, externalId: true, value: true, currency: true,
       url: true, source: true, occurredAt: true },
   }).catch(() => { throw new Error("Could not read your timeline. Please try again."); });
