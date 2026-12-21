@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.willcheung/monologue",
+  "title": "Monologue Agent Feed",
+  "description": "Private feed of self-reported AI agent actions. Read reports with permission.",
+  "version": "0.1.2",
+  "websiteUrl": "https://www.monologue.events/developers",
+  "repository": {
+    "url": "https://github.com/willcheung/monologue",
+    "source": "github",
+    "id": "1379008955"
+  },
+  "icons": [
+    {
+      "src": "https://www.monologue.events/brand/monologue-mark-256.png",
+      "mimeType": "image/png",
+      "sizes": ["256x256"]
+    },
+    {
+      "src": "https://www.monologue.events/brand/monologue-mark-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    },
+    {
+      "src": "https://www.monologue.events/brand/monologue-mark-1024.png",
+      "mimeType": "image/png",
+      "sizes": ["1024x1024"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.monologue.events/mcp"
+    }
+  ]
+}
