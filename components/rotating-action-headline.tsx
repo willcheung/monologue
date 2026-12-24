@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const actions = ["sent.", "bought.", "booked.", "pushed.", "scheduled.", "changed."];
+const actions = ["did.", "sent.", "bought.", "booked.", "pushed.", "scheduled.", "changed."];
 
 export function RotatingActionHeadline() {
   const [index, setIndex] = useState(0);
