@@ -1,6 +1,6 @@
 import "server-only";
 import { isWorkspaceDev } from "./runtime";
-import type { MorningBrief, MorningBriefItem, MorningBriefSilence } from "./morning-brief";
+import type { MorningBrief, MorningBriefDoneGroup, MorningBriefItem, MorningBriefSilence } from "./morning-brief";
 import {
   morningBriefOlderOpenCount,
   morningBriefOpenCount,
@@ -118,6 +118,11 @@ export function buildMorningBriefEmail(input: {
 
   const actionUrl = (id: string) => digestUrl(input.origin, "/feed", input.workspaceId, { action: id });
   const overflowUrl = (extra: Record<string, string>) => digestUrl(input.origin, "/feed", input.workspaceId, extra);
+  const doneGroupUrl = (group: MorningBriefDoneGroup) => digestUrl(input.origin, "/feed", input.workspaceId, {
+    ...(group.agentId ? { agentId: group.agentId } : { agent: group.agentName }),
+    status: "completed",
+    from: input.brief.since,
+  });
 
   const textItem = (meta: string, summary: string, url: string) => `- ${meta}\n  ${oneLineSummary(summary)}\n  ${url}`;
   const textSection = (title: string, rows: string[], overflow?: { count: number; url: string }) => {
@@ -148,7 +153,7 @@ export function buildMorningBriefEmail(input: {
     input.brief.doneCount
       ? showDoneSummaries
         ? textSection("Done overnight", doneShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
-        : `Done overnight\n${input.brief.done.map(group => `- ${group.agentName}: ${countLabel(group.count, "completed report")}`).join("\n")}`
+        : `Done overnight\n${input.brief.done.map(group => `- ${group.agentName}: ${countLabel(group.count, "completed report")}\n  ${doneGroupUrl(group)}`).join("\n")}`
       : null,
     textSection("Waiting overnight", waitingShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
       count: waitingShown.extra, url: overflowUrl({ status: "pending", from: input.brief.since }),
@@ -174,7 +179,7 @@ export function buildMorningBriefEmail(input: {
   const doneHtml = input.brief.doneCount
     ? showDoneSummaries
       ? htmlSection("Done overnight", doneShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
-      : `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 8px;color:#20201d">Done overnight</h2><ul style="margin:0;padding-left:18px;line-height:1.6;color:#20201d">${input.brief.done.map(group => `<li>${escapeHtml(group.agentName)}: ${escapeHtml(countLabel(group.count, "completed report"))}</li>`).join("")}</ul>`
+      : `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 8px;color:#20201d">Done overnight</h2><ul style="margin:0;padding-left:18px;line-height:1.6;color:#20201d">${input.brief.done.map(group => `<li>${escapeHtml(group.agentName)}: <a href="${escapeHtml(doneGroupUrl(group))}" style="color:#b64224;text-decoration:underline">${escapeHtml(countLabel(group.count, "completed report"))}</a></li>`).join("")}</ul>`
     : "";
 
   const olderHtml = olderCount > 0

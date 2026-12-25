@@ -160,11 +160,85 @@ describe("morning brief email", () => {
       doneItems: manyItems,
       done: [{ agentId: "a1", agentName: "Maya", count: 4 }, { agentId: "a2", agentName: "Nightly research", count: 2 }],
     });
-    expect(many.html).toContain("Maya: 4 completed reports");
-    expect(many.html).toContain("Nightly research: 2 completed reports");
+    expect(many.html).toContain("Maya: <a href=");
+    expect(many.html).toContain(">4 completed reports</a>");
+    expect(many.html).toContain("Nightly research: <a href=");
+    expect(many.html).toContain(">2 completed reports</a>");
+    expect(many.html).toContain("agentId=a1");
+    expect(many.html).toContain("agentId=a2");
+    expect(many.html).toContain("status=completed");
+    expect(many.html).toContain("from=2026-12-15T18%3A00%3A00.000Z");
     expect(many.html).not.toContain("Completed overnight task 0");
+    expect(many.html).not.toMatch(/<a href="[^"]+"[^>]*>Maya: 4 completed reports<\/a>/);
     expect(many.text).toContain("Maya: 4 completed reports");
+    expect(many.text).toContain("Nightly research: 2 completed reports");
+    expect(many.text).toContain("agentId=a1");
+    expect(many.text).toContain("agentId=a2");
+    expect(many.text).toContain("status=completed");
+    expect(many.text).toContain("from=2026-12-15T18%3A00%3A00.000Z");
     expect(many.text).not.toContain("Completed overnight task 0");
+  });
+
+  it("links grouped overnight done rows to each agent's completed feed, including legacy names", () => {
+    const email = emailFor({
+      ...brief,
+      needsYou: [],
+      hasntReported: [],
+      doneCount: 14,
+      doneItems: Array.from({ length: 14 }, (_, index) => item({
+        id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`,
+      })),
+      done: [
+        { agentId: "ceo", agentName: "Monologue CEO", count: 6 },
+        { agentId: "grok", agentName: "Dude - Grok Bot", count: 5 },
+        { agentId: null, agentName: "Distribution Desk", count: 2 },
+        { agentId: "dude", agentName: "Dude", count: 1 },
+      ],
+      failed: Array.from({ length: 27 }, (_, index) => item({
+        id: `old-fail-${index}`, status: "failed", summary: `Old failure ${index}`, occurredAt: "2026-10-03T12:00:00.000Z",
+      })),
+      waiting: Array.from({ length: 12 }, (_, index) => item({
+        id: `old-wait-${index}`, summary: `Old wait ${index}`, occurredAt: "2026-12-10T12:00:00.000Z",
+      })),
+    });
+    expect(email.subject).toBe("14 done overnight · 39 older open");
+    expect(email.html).toContain("Monologue CEO: <a href=");
+    expect(email.html).toContain(">6 completed reports</a>");
+    expect(email.html).toContain("Dude - Grok Bot: <a href=");
+    expect(email.html).toContain(">5 completed reports</a>");
+    expect(email.html).toContain("Distribution Desk: <a href=");
+    expect(email.html).toContain(">2 completed reports</a>");
+    expect(email.html).toContain("Dude: <a href=");
+    expect(email.html).toContain(">1 completed report</a>");
+    expect(email.html).toContain("agentId=ceo");
+    expect(email.html).toContain("agentId=grok");
+    expect(email.html).toContain("agent=Distribution+Desk");
+    expect(email.html).toContain("agentId=dude");
+    expect(email.html).toContain("status=completed");
+    expect(email.html).toContain("from=2026-12-15T18%3A00%3A00.000Z");
+    expect(email.html).toContain("ref=digest");
+    expect(email.html).not.toContain("Completed overnight task 0");
+    expect(email.text).toContain("- Monologue CEO: 6 completed reports\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agentId=ceo&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
+    expect(email.text).toContain("- Distribution Desk: 2 completed reports\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agent=Distribution+Desk&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
+    expect(email.text).toContain("- Dude: 1 completed report\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agentId=dude&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
+  });
+
+  it("escapes grouped overnight agent names and keeps the count as the only link", () => {
+    const email = emailFor({
+      ...brief,
+      needsYou: [],
+      hasntReported: [],
+      doneCount: 6,
+      doneItems: Array.from({ length: 6 }, (_, index) => item({
+        id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`,
+      })),
+      done: [{ agentId: "a1", agentName: `Maya <script>alert("x")</script>`, count: 6 }],
+    });
+    expect(email.html).toContain("Maya &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;: <a href=");
+    expect(email.html).toContain(">6 completed reports</a>");
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).not.toMatch(/<a href="[^"]+"[^>]*>Maya /);
+    expect(email.text).toContain(`Maya <script>alert("x")</script>: 6 completed reports`);
   });
 
   it("renders an empty brief without throwing or inventing activity", () => {
