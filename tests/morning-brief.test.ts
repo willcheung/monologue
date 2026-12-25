@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMorningBrief, morningBriefSince } from "@/lib/morning-brief";
+import { groupMorningBrief, isQuietMorningBrief, morningBriefOlderOpenCount, morningBriefOvernightOpenCount, morningBriefSince, splitOpenBriefItems } from "@/lib/morning-brief";
 import { isOpenItem } from "@/lib/constants";
 
 const agent = { name: "Codex", displayName: null };
@@ -32,9 +32,9 @@ describe("morning brief grouping", () => {
         row({ id: "old", status: "failed", triageState: "resolved", triagedAt: new Date("2026-12-18T09:00:00Z"), summary: "Cleared earlier" }),
       ],
       completed: [
-        { agentId: "agent-1", agentName: "Codex", agent },
-        { agentId: "agent-1", agentName: "Codex", agent },
-        { agentId: "agent-2", agentName: "Maya", agent: { name: "Maya", displayName: null } },
+        row({ id: "done-1", status: "completed", summary: "Pushed the overnight fix", occurredAt: new Date("2026-12-20T08:00:00Z") }),
+        row({ id: "done-2", status: "completed", summary: "Opened the follow-up PR", occurredAt: new Date("2026-12-20T07:00:00Z") }),
+        row({ id: "done-3", agentId: "agent-2", agentName: "Maya", agent: { name: "Maya", displayName: null }, status: "completed", summary: "Sent the receipt", occurredAt: new Date("2026-12-20T06:00:00Z") }),
       ],
       amounts: [{ value: 10, currency: "USD" }, { value: 2.5, currency: "usd" }, { value: 4, currency: "EUR" }],
     });
@@ -46,11 +46,38 @@ describe("morning brief grouping", () => {
       { agentId: "agent-1", agentName: "Codex", count: 2 },
       { agentId: "agent-2", agentName: "Maya", count: 1 },
     ]);
+    expect(brief.doneItems.map(item => item.summary)).toEqual([
+      "Pushed the overnight fix",
+      "Opened the follow-up PR",
+      "Sent the receipt",
+    ]);
     expect(brief.reportedAmounts).toEqual([
       { currency: "EUR", total: 4, label: "€4.00" },
       { currency: "USD", total: 12.5, label: "$12.50" },
     ]);
     expect(isOpenItem({ status: "failed", triageState: "dismissed" })).toBe(false);
     expect(isOpenItem({ status: "pending", triageState: null })).toBe(true);
+  });
+
+  it("splits overnight open items from older untriaged backlog and still treats older-only mornings as sendable", () => {
+    const since = new Date("2026-12-19T18:00:00Z");
+    const brief = groupMorningBrief({
+      since, timeZone: "UTC",
+      openAndRecent: [
+        row({ id: "new-fail", status: "failed", summary: "Send failed overnight", occurredAt: new Date("2026-12-20T08:00:00Z") }),
+        row({ id: "old-fail", status: "failed", summary: "Old untriaged failure", occurredAt: new Date("2026-10-03T12:00:00Z") }),
+        row({ id: "old-wait", summary: "Old waiting item", occurredAt: new Date("2026-12-18T12:00:00Z") }),
+        row({ id: "cleared", status: "failed", triageState: "dismissed", triagedAt: new Date("2026-12-20T09:00:00Z"), summary: "Already dismissed", occurredAt: new Date("2026-12-20T07:00:00Z") }),
+      ],
+      completed: [],
+      amounts: [],
+    });
+    expect(splitOpenBriefItems(brief.failed, brief.since).overnight.map(item => item.id)).toEqual(["new-fail"]);
+    expect(splitOpenBriefItems(brief.failed, brief.since).older.map(item => item.id)).toEqual(["old-fail"]);
+    expect(splitOpenBriefItems(brief.waiting, brief.since).older.map(item => item.id)).toEqual(["old-wait"]);
+    expect(morningBriefOvernightOpenCount(brief)).toBe(1);
+    expect(morningBriefOlderOpenCount(brief)).toBe(2);
+    expect(isQuietMorningBrief(brief)).toBe(false);
+    expect(isQuietMorningBrief({ ...brief, failed: [], waiting: [], needsYou: [], doneCount: 0, hasntReported: [] })).toBe(true);
   });
 });

@@ -1,10 +1,17 @@
 import "server-only";
 import { isWorkspaceDev } from "./runtime";
-import type { MorningBrief } from "./morning-brief";
-import { morningBriefOpenCount } from "./morning-brief";
+import type { MorningBrief, MorningBriefItem, MorningBriefSilence } from "./morning-brief";
+import {
+  morningBriefOlderOpenCount,
+  morningBriefOpenCount,
+  splitOpenBriefItems,
+} from "./morning-brief";
+import { validTimeZone, zonedParts } from "./zoned-time";
 
 export type MorningEmailStatus = "sent" | "not_configured" | "unconfirmed";
 
+const ITEM_CAP = 5;
+const SUMMARY_LIMIT = 120;
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 const cleanLabel = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 160);
 
@@ -24,18 +31,68 @@ function countLabel(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+export function oneLineSummary(value: string, limit = SUMMARY_LIMIT) {
+  const clean = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (clean.length <= limit) return clean;
+  return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
+}
+
+export function formatBriefWhen(iso: string, timeZone: string, now = new Date()) {
+  const date = new Date(iso);
+  if (!Number.isFinite(+date)) return "";
+  const zone = validTimeZone(timeZone) ?? "UTC";
+  const item = zonedParts(date, zone);
+  const today = zonedParts(now, zone);
+  const time = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", hour12: true, timeZone: zone,
+  }).format(date);
+  if (item.year === today.year && item.month === today.month && item.day === today.day) return time;
+  const yesterday = new Date(Date.UTC(today.year, today.month - 1, today.day - 1));
+  if (item.year === yesterday.getUTCFullYear() && item.month === yesterday.getUTCMonth() + 1 && item.day === yesterday.getUTCDate()) {
+    return `Yesterday ${time}`;
+  }
+  const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: zone }).format(date);
+  return `${day}, ${time}`;
+}
+
+function olderOpenParts(brief: MorningBrief) {
+  const needs = splitOpenBriefItems(brief.needsYou, brief.since).older.length;
+  const failed = splitOpenBriefItems(brief.failed, brief.since).older.length;
+  const waiting = splitOpenBriefItems(brief.waiting, brief.since).older.length;
+  return [
+    needs > 0 ? countLabel(needs, "needs you", "needs you") : null,
+    failed > 0 ? countLabel(failed, "failed", "failed") : null,
+    waiting > 0 ? countLabel(waiting, "waiting", "waiting") : null,
+  ].filter(Boolean) as string[];
+}
+
 export function morningBriefSubject(brief: MorningBrief) {
-  const parts = [
-    brief.doneCount > 0 ? `${brief.doneCount} done` : null,
-    brief.needsYou.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length > 0
-      ? `${brief.needsYou.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length} needs you` : null,
-    brief.failed.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length > 0
-      ? `${brief.failed.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length} failed` : null,
-    brief.waiting.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length > 0
-      ? `${brief.waiting.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length} waiting` : null,
+  const needs = splitOpenBriefItems(brief.needsYou, brief.since).overnight.length;
+  const failed = splitOpenBriefItems(brief.failed, brief.since).overnight.length;
+  const waiting = splitOpenBriefItems(brief.waiting, brief.since).overnight.length;
+  const overnight = [
+    needs > 0 ? `${needs} needs you` : null,
     brief.hasntReported.length > 0 ? `${brief.hasntReported.length} hasn't reported` : null,
+    failed > 0 ? `${failed} failed overnight` : null,
+    brief.doneCount > 0 ? `${brief.doneCount} done overnight` : null,
+    waiting > 0 ? `${waiting} waiting overnight` : null,
   ].filter(Boolean);
-  return parts.join(", ") || "Morning brief";
+  const olderCount = morningBriefOlderOpenCount(brief);
+  const older = olderCount > 0 ? `${olderCount} older open` : null;
+  if (overnight.length && older) return `${overnight.join(", ")} · ${older}`;
+  return overnight.join(", ") || older || "Morning brief";
+}
+
+function itemDetail(item: MorningBriefItem, timeZone: string, now: Date) {
+  return [item.system, formatBriefWhen(item.occurredAt, timeZone, now)].filter(Boolean).join(" · ");
+}
+
+function itemMeta(item: MorningBriefItem, timeZone: string, now: Date) {
+  return [item.agentName, itemDetail(item, timeZone, now)].filter(Boolean).join(" · ");
+}
+
+function silenceMeta(item: MorningBriefSilence) {
+  return item.agentName;
 }
 
 export function buildMorningBriefEmail(input: {
@@ -43,33 +100,88 @@ export function buildMorningBriefEmail(input: {
   workspaceName: string;
   origin: string;
   brief: MorningBrief;
+  now?: Date;
 }) {
+  const now = input.now ?? new Date();
   const workspace = cleanLabel(input.workspaceName) || "your workspace";
   const feedUrl = digestUrl(input.origin, "/feed", input.workspaceId);
+  const openUrl = digestUrl(input.origin, "/feed", input.workspaceId, { status: "attention" });
   const settingsUrl = digestUrl(input.origin, "/settings/reports", input.workspaceId);
   const subject = morningBriefSubject(input.brief);
-  const openNeeds = input.brief.needsYou.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed");
-  const openFailed = input.brief.failed.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed");
-  const openWaiting = input.brief.waiting.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed");
+  const overnightNeeds = splitOpenBriefItems(input.brief.needsYou, input.brief.since).overnight;
+  const overnightFailed = splitOpenBriefItems(input.brief.failed, input.brief.since).overnight;
+  const overnightWaiting = splitOpenBriefItems(input.brief.waiting, input.brief.since).overnight;
+  const olderParts = olderOpenParts(input.brief);
+  const olderCount = morningBriefOlderOpenCount(input.brief);
+  const doneItems = input.brief.doneItems ?? [];
+  const showDoneSummaries = input.brief.doneCount > 0 && input.brief.doneCount <= ITEM_CAP && doneItems.length > 0;
+
+  const actionUrl = (id: string) => digestUrl(input.origin, "/feed", input.workspaceId, { action: id });
+  const overflowUrl = (extra: Record<string, string>) => digestUrl(input.origin, "/feed", input.workspaceId, extra);
+
+  const textItem = (meta: string, summary: string, url: string) => `- ${meta}\n  ${oneLineSummary(summary)}\n  ${url}`;
+  const textSection = (title: string, rows: string[], overflow?: { count: number; url: string }) => {
+    if (!rows.length) return null;
+    const extra = overflow && overflow.count > 0 ? `\n+ ${overflow.count} more in feed\n  ${overflow.url}` : "";
+    return `${title}\n${rows.join("\n")}${extra}`;
+  };
+
+  const capped = <T,>(items: T[]) => ({ shown: items.slice(0, ITEM_CAP), extra: Math.max(0, items.length - ITEM_CAP) });
+  const needsShown = capped(overnightNeeds);
+  const failedShown = capped(overnightFailed);
+  const waitingShown = capped(overnightWaiting);
+  const silenceShown = capped(input.brief.hasntReported);
+  const doneShown = capped(doneItems);
 
   const textSections = [
     `${workspace} morning brief`,
     subject,
-    openNeeds.length ? `Needs you\n${openNeeds.map(item => `- ${item.agentName}: ${item.summary}`).join("\n")}` : null,
-    openFailed.length ? `Failed\n${openFailed.map(item => `- ${item.agentName}: ${item.summary}`).join("\n")}` : null,
-    openWaiting.length ? `Waiting elsewhere\n${openWaiting.map(item => `- ${item.agentName}: ${item.summary}`).join("\n")}` : null,
-    input.brief.hasntReported.length ? `Hasn't reported\n${input.brief.hasntReported.map(item => `- ${item.message}\n  ${digestUrl(input.origin, "/feed", input.workspaceId, { agentId: item.agentId })}`).join("\n")}` : null,
-    input.brief.doneCount ? `Done\n${input.brief.done.map(group => `- ${group.agentName}: ${countLabel(group.count, "completed report")}`).join("\n")}` : "Done\nNo completed reports in this window.",
+    textSection("Needs you", needsShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
+      count: needsShown.extra, url: overflowUrl({ status: "attention" }),
+    }),
+    textSection("Hasn't reported", silenceShown.shown.map(item => textItem(silenceMeta(item), item.message, digestUrl(input.origin, "/feed", input.workspaceId, { agentId: item.agentId }))), {
+      count: silenceShown.extra, url: feedUrl,
+    }),
+    textSection("Failed overnight", failedShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
+      count: failedShown.extra, url: overflowUrl({ status: "failed", from: input.brief.since }),
+    }),
+    input.brief.doneCount
+      ? showDoneSummaries
+        ? textSection("Done overnight", doneShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
+        : `Done overnight\n${input.brief.done.map(group => `- ${group.agentName}: ${countLabel(group.count, "completed report")}`).join("\n")}`
+      : null,
+    textSection("Waiting overnight", waitingShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
+      count: waitingShown.extra, url: overflowUrl({ status: "pending", from: input.brief.since }),
+    }),
+    olderCount > 0 ? `Older open items: ${olderParts.join(", ")} — Review in feed\n${openUrl}` : null,
     `Open the feed: ${feedUrl}`,
     `Adjust or turn off this morning email: ${settingsUrl}`,
     "Silence alerts can be false alarms if an agent ran without reporting. Monologue only knows what was reported.",
   ].filter(Boolean);
 
-  const htmlList = (title: string, rows: string[]) => rows.length
-    ? `<h2 style="font-size:16px;margin:24px 0 8px">${escapeHtml(title)}</h2><ul style="padding-left:18px;line-height:1.6">${rows.join("")}</ul>`
+  const viewLink = (url: string) => `<a href="${escapeHtml(url)}" style="font-size:13px;line-height:1.4;color:#b64224;text-decoration:underline">View</a>`;
+  const htmlRow = (agentName: string, detail: string, summary: string, url: string) =>
+    `<div style="border-top:1px solid #e8e5dd;padding:12px 0"><p style="margin:0;font-size:13px;line-height:1.4;color:#75736c"><strong style="color:#20201d;font-weight:bold">${escapeHtml(agentName)}</strong>${detail ? escapeHtml(` · ${detail}`) : ""}</p><p style="margin:4px 0 0;font-size:15px;line-height:1.45;color:#20201d">${escapeHtml(oneLineSummary(summary))} ${viewLink(url)}</p></div>`;
+
+  const htmlSection = (title: string, rows: string[], overflow?: { count: number; url: string }) => {
+    if (!rows.length) return "";
+    const extra = overflow && overflow.count > 0
+      ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.4"><a href="${escapeHtml(overflow.url)}" style="color:#b64224;text-decoration:underline">+ ${overflow.count} more in feed</a></p>`
+      : "";
+    return `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 4px;color:#20201d">${escapeHtml(title)}</h2>${rows.join("")}${extra}`;
+  };
+
+  const doneHtml = input.brief.doneCount
+    ? showDoneSummaries
+      ? htmlSection("Done overnight", doneShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
+      : `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 8px;color:#20201d">Done overnight</h2><ul style="margin:0;padding-left:18px;line-height:1.6;color:#20201d">${input.brief.done.map(group => `<li>${escapeHtml(group.agentName)}: ${escapeHtml(countLabel(group.count, "completed report"))}</li>`).join("")}</ul>`
     : "";
 
-  const html = `<div style="background:#fbfaf6;padding:32px 16px;font-family:Arial,sans-serif;color:#20201d"><div style="max-width:560px;margin:auto"><p style="font-size:20px;font-weight:bold">Monologue Agent Feed</p><h1 style="font-size:28px;line-height:1.2">${escapeHtml(workspace)} morning brief</h1><p style="line-height:1.6">${escapeHtml(subject)}</p>${htmlList("Needs you", openNeeds.map(item => `<li><a href="${escapeHtml(digestUrl(input.origin, "/feed", input.workspaceId, { action: item.id }))}">${escapeHtml(item.summary)}</a> · ${escapeHtml(item.agentName)}</li>`))}${htmlList("Failed", openFailed.map(item => `<li><a href="${escapeHtml(digestUrl(input.origin, "/feed", input.workspaceId, { action: item.id }))}">${escapeHtml(item.summary)}</a> · ${escapeHtml(item.agentName)}</li>`))}${htmlList("Waiting elsewhere", openWaiting.map(item => `<li><a href="${escapeHtml(digestUrl(input.origin, "/feed", input.workspaceId, { action: item.id }))}">${escapeHtml(item.summary)}</a> · ${escapeHtml(item.agentName)}</li>`))}${htmlList("Hasn't reported", input.brief.hasntReported.map(item => `<li><a href="${escapeHtml(digestUrl(input.origin, "/feed", input.workspaceId, { agentId: item.agentId }))}">${escapeHtml(item.message)}</a></li>`))}${htmlList("Done", input.brief.done.map(group => `<li>${escapeHtml(group.agentName)}: ${escapeHtml(countLabel(group.count, "completed report"))}</li>`))}<p style="margin:28px 0"><a href="${escapeHtml(feedUrl)}" style="display:inline-block;background:#20201d;color:#fff;text-decoration:none;padding:15px 22px;border-radius:12px;font-weight:bold">Open your feed</a></p><p style="font-size:13px;line-height:1.6;color:#75736c">Silence alerts can be false alarms if an agent ran without reporting. Monologue only knows what was reported.</p><p style="font-size:12px;line-height:1.6;color:#75736c"><a href="${escapeHtml(settingsUrl)}">Adjust or turn off the morning email</a></p></div></div>`;
+  const olderHtml = olderCount > 0
+    ? `<p style="margin:28px 0 0;padding-top:16px;border-top:1px solid #e8e5dd;font-size:14px;line-height:1.5;color:#20201d">Older open items: ${escapeHtml(olderParts.join(", "))} — <a href="${escapeHtml(openUrl)}" style="color:#b64224;text-decoration:underline">Review in feed</a></p>`
+    : "";
+
+  const html = `<div style="background:#fbfaf6;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#20201d"><div style="max-width:560px;margin:auto"><p style="margin:0 0 12px;font-size:20px;font-weight:bold">Monologue Agent Feed</p><h1 style="margin:0 0 8px;font-size:28px;line-height:1.2">${escapeHtml(workspace)} morning brief</h1><p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#75736c">${escapeHtml(subject)}</p>${htmlSection("Needs you", needsShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), { count: needsShown.extra, url: overflowUrl({ status: "attention" }) })}${htmlSection("Hasn't reported", silenceShown.shown.map(item => htmlRow(silenceMeta(item), "", item.message, digestUrl(input.origin, "/feed", input.workspaceId, { agentId: item.agentId }))), { count: silenceShown.extra, url: feedUrl })}${htmlSection("Failed overnight", failedShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), { count: failedShown.extra, url: overflowUrl({ status: "failed", from: input.brief.since }) })}${doneHtml}${htmlSection("Waiting overnight", waitingShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), { count: waitingShown.extra, url: overflowUrl({ status: "pending", from: input.brief.since }) })}${olderHtml}<p style="margin:28px 0"><a href="${escapeHtml(feedUrl)}" style="display:inline-block;background:#20201d;color:#fff;text-decoration:none;padding:15px 22px;border-radius:12px;font-weight:bold">Open your feed</a></p><p style="font-size:13px;line-height:1.6;color:#75736c">Silence alerts can be false alarms if an agent ran without reporting. Monologue only knows what was reported.</p><p style="font-size:12px;line-height:1.6;color:#75736c"><a href="${escapeHtml(settingsUrl)}" style="color:#75736c">Adjust or turn off the morning email</a></p></div></div>`;
 
   return { subject, text: textSections.join("\n\n"), html, openCount: morningBriefOpenCount(input.brief) };
 }
