@@ -298,6 +298,27 @@ describe("shared workspaces", () => {
     await expect(saveReportSettings(workspace.id, "owner", { ...settings, timeZone: "invalid-timezone" })).rejects.toThrow("valid time");
     expect(await saveReportSettings(workspace.id, "owner", settings)).toMatchObject(settings);
   });
+  it("enables the morning email by default for new workspaces and keeps existing opt-outs", async () => {
+    await fixture.db.user.create({ data: { id: "new-email-owner", name: "New owner", email: "new-email@example.test", emailVerified: true } });
+    const personal = await ensurePersonalWorkspace("new-email-owner");
+    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: personal.id } })).toMatchObject({
+      emailEnabled: true, slackEnabled: false, hour: 9, timeZone: "America/Los_Angeles", lastSentAt: null,
+    });
+    const shared = await createSharedWorkspace("new-email-owner", "Default email team");
+    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: shared.id } })).toMatchObject({
+      emailEnabled: true, hour: 9, timeZone: "America/Los_Angeles",
+    });
+
+    const existing = await ensurePersonalWorkspace("legacy-owner");
+    expect(existing.id).toBe("legacy-workspace");
+    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: existing.id } })).toBeNull();
+
+    expect(await saveReportSettings(personal.id, "new-email-owner", {
+      emailEnabled: false, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/Los_Angeles",
+    })).toMatchObject({ emailEnabled: false });
+    expect((await ensurePersonalWorkspace("new-email-owner")).id).toBe(personal.id);
+    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: personal.id } })).toMatchObject({ emailEnabled: false });
+  });
   it("includes only the selected workspace's daily activity and original person", async () => {
     const workspace = await createSharedWorkspace("owner", "Report isolation");
     const key = await createWorkspaceAgentApiKey(workspace.id, "Codex", "owner");

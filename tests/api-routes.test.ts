@@ -204,7 +204,7 @@ describe("permanent shared workspace deletion", () => {
       expect((await postAction(actionRequest("POST", credential.key, report))).status).toBe(201);
     }
     const { token } = await inviteWorkspaceMember(id, userId, "next@example.test");
-    await db.workspaceReportSettings.create({ data: { workspaceId: id } });
+    expect(await db.workspaceReportSettings.findUnique({ where: { workspaceId: id } })).toMatchObject({ emailEnabled: true });
     const claim = await startConnection();
     expect((await approve(claim, DEFAULT_AGENT_SCOPES, id)).status).toBe(200);
     const clientId = "workspace-deletion-client";

@@ -4,19 +4,25 @@ import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
 import { WORKSPACE_MEMBER_LIMIT } from "./workspace-limits";
+import { newWorkspaceReportSettings } from "./workspace-reports";
 
 export const hashInvitation = (token: string) => createHash("sha256").update(token).digest("hex");
 export async function ensurePersonalWorkspace(userId: string) {
   return db.workspace.upsert({ where: { personalOwnerId: userId }, update: {}, create: {
     name: "Personal", ownerId: userId, personalOwnerId: userId, kind: "personal",
     members: { create: { userId, role: "owner" } },
+    reportSettings: { create: { ...newWorkspaceReportSettings } },
   } });
 }
 export async function listWorkspaces(userId: string) {
   return db.workspace.findMany({ where: { OR: [{ ownerId: userId }, { kind: "shared", members: { some: { userId } } }] }, orderBy: [{ kind: "asc" }, { createdAt: "asc" }] });
 }
 export async function createSharedWorkspace(userId: string, name: string) {
-  const data = { name: name.trim(), ownerId: userId, kind: "shared", members: { create: { userId, role: "owner" } } };
+  const data = {
+    name: name.trim(), ownerId: userId, kind: "shared" as const,
+    members: { create: { userId, role: "owner" } },
+    reportSettings: { create: { ...newWorkspaceReportSettings } },
+  };
   if (!billingEnabled()) return db.workspace.create({ data });
   return db.$transaction(async tx => {
     // Acquire the same database write lock before concurrent workspace reservations.
