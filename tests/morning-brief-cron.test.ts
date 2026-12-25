@@ -98,9 +98,34 @@ describe("morning brief cron delivery", () => {
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body.subject).toBe("1 hasn't reported");
     expect(body.text).toContain("hasn't reported");
+    expect(body.text).not.toContain("didn't run");
     expect(body.html).toContain("ref=digest");
     expect((await fixture.db.workspaceReportSettings.findUniqueOrThrow({ where: { workspaceId: "cron-workspace" } })).lastSentAt?.toISOString())
       .toBe("2026-12-16T17:05:00.000Z");
+  });
+
+  it("still sends when only older untriaged open items remain, and names them as older backlog", async () => {
+    await enableEmail();
+    await fixture.db.action.create({
+      data: {
+        workspaceId: "cron-workspace", agentName: "Codex", verb: "Sent",
+        summary: "Ancient untriaged failure that should stay collapsed",
+        category: "communication", status: "failed", system: "Email",
+        occurredAt: new Date("2026-10-03T12:00:00Z"), createdAt: new Date("2026-10-03T12:00:00Z"),
+      },
+    });
+    const fetch = vi.fn().mockResolvedValue(Response.json({ id: "email-older" }));
+    vi.stubGlobal("fetch", fetch);
+    const older = await runMorningBriefCron(new Date("2026-12-16T17:05:00Z"), origin);
+    expect(older.results).toEqual([{ workspaceId: "cron-workspace", status: "sent" }]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body.subject).toBe("1 older open");
+    expect(body.text).toContain("Older open items: 1 failed — Review in feed");
+    expect(body.html).toContain("Older open items: 1 failed");
+    expect(body.html).toContain("status=attention");
+    expect(body.text).not.toContain("Ancient untriaged failure that should stay collapsed");
+    expect(body.html).not.toContain("Ancient untriaged failure that should stay collapsed");
   });
 
   it("updates lastSentAt only after Resend confirms delivery", async () => {

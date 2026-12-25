@@ -61,6 +61,9 @@ export async function runMorningBriefCron(now = new Date(), origin = morningBrie
       }
       const access = await workspaceFeedAccess(workspaceId);
       const brief = await loadMorningBrief(workspaceId, access, { now, timeZone: settings.timeZone });
+      // Skip only when nothing overnight happened, no watched agent is overdue,
+      // and there is no older untriaged open backlog. Older-only mornings still
+      // send so the subject can say the items are older open, not overnight.
       if (isQuietMorningBrief(brief)) {
         results.push({ workspaceId, status: "quiet" });
         continue;
