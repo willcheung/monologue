@@ -302,11 +302,11 @@ describe("shared workspaces", () => {
     await fixture.db.user.create({ data: { id: "new-email-owner", name: "New owner", email: "new-email@example.test", emailVerified: true } });
     const personal = await ensurePersonalWorkspace("new-email-owner");
     expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: personal.id } })).toMatchObject({
-      emailEnabled: true, slackEnabled: false, hour: 9, timeZone: "America/Los_Angeles", lastSentAt: null,
+      emailEnabled: true, slackEnabled: false, hour: 9, timeZone: "America/New_York", lastSentAt: null,
     });
     const shared = await createSharedWorkspace("new-email-owner", "Default email team");
     expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: shared.id } })).toMatchObject({
-      emailEnabled: true, hour: 9, timeZone: "America/Los_Angeles",
+      emailEnabled: true, hour: 9, timeZone: "America/New_York",
     });
 
     const existing = await ensurePersonalWorkspace("legacy-owner");
@@ -317,7 +317,9 @@ describe("shared workspaces", () => {
       emailEnabled: false, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/Los_Angeles",
     })).toMatchObject({ emailEnabled: false });
     expect((await ensurePersonalWorkspace("new-email-owner")).id).toBe(personal.id);
-    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: personal.id } })).toMatchObject({ emailEnabled: false });
+    expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: personal.id } })).toMatchObject({
+      emailEnabled: false, timeZone: "America/Los_Angeles",
+    });
   });
   it("includes only the selected workspace's daily activity and original person", async () => {
     const workspace = await createSharedWorkspace("owner", "Report isolation");

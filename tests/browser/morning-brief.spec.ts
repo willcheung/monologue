@@ -84,6 +84,8 @@ test("new workspaces start with the morning email on and can turn it off", async
   await page.goto("/settings/reports?workspaceId=" + workspace.id);
   await expect(page.getByText("New workspaces start with this on.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Email the morning brief/ })).toBeChecked();
+  await expect(page.getByLabel("Timezone")).toHaveValue("America/New_York");
+  await expect(page.getByLabel("Daily at")).toHaveValue("9");
   await page.getByRole("checkbox", { name: /Email the morning brief/ }).uncheck();
   await page.getByRole("button", { name: "Save report settings" }).click();
   await expect(page.getByRole("status")).toContainText("Morning email is off");

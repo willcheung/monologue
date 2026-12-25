@@ -136,18 +136,18 @@ describe("morning brief cron delivery", () => {
     await fixture.db.user.create({ data: { id: "new-cron-owner", name: "New owner", email: "new-owner@example.test", emailVerified: true } });
     const workspace = await ensurePersonalWorkspace("new-cron-owner");
     expect(await fixture.db.workspaceReportSettings.findUnique({ where: { workspaceId: workspace.id } })).toMatchObject({
-      emailEnabled: true, hour: 9, timeZone: "America/Los_Angeles",
+      emailEnabled: true, hour: 9, timeZone: "America/New_York",
     });
     await fixture.db.agent.create({ data: { workspaceId: workspace.id, name: "Unwatched agent" } });
 
     const access = await workspaceFeedAccess(workspace.id);
-    const emptyBrief = await loadMorningBrief(workspace.id, access, { now: new Date("2026-12-16T17:05:00Z"), timeZone: "America/Los_Angeles" });
+    const emptyBrief = await loadMorningBrief(workspace.id, access, { now: new Date("2026-12-16T14:05:00Z"), timeZone: "America/New_York" });
     expect(emptyBrief).toMatchObject({ needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0 });
     expect(isQuietMorningBrief(emptyBrief)).toBe(true);
 
     const fetch = vi.fn().mockResolvedValue(Response.json({ id: "email-first-report" }));
     vi.stubGlobal("fetch", fetch);
-    const quiet = await runMorningBriefCron(new Date("2026-12-16T17:05:00Z"), origin);
+    const quiet = await runMorningBriefCron(new Date("2026-12-16T14:05:00Z"), origin);
     expect(quiet.results).toEqual(expect.arrayContaining([{ workspaceId: workspace.id, status: "quiet" }]));
     expect(quiet.results.every(result => result.status !== "error")).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
@@ -157,10 +157,10 @@ describe("morning brief cron delivery", () => {
       data: {
         workspaceId: workspace.id, agentName: "Unwatched agent", verb: "Sent",
         summary: "Sent the first overnight report.", category: "communication", status: "completed", system: "Email",
-        occurredAt: new Date("2026-12-17T16:00:00Z"), createdAt: new Date("2026-12-17T16:00:00Z"),
+        occurredAt: new Date("2026-12-17T12:00:00Z"), createdAt: new Date("2026-12-17T12:00:00Z"),
       },
     });
-    const sent = await runMorningBriefCron(new Date("2026-12-17T17:05:00Z"), origin);
+    const sent = await runMorningBriefCron(new Date("2026-12-17T14:05:00Z"), origin);
     expect(sent.results).toEqual(expect.arrayContaining([{ workspaceId: workspace.id, status: "sent" }]));
     expect(fetch).toHaveBeenCalledTimes(1);
     const body = JSON.parse(fetch.mock.calls[0][1].body);
@@ -168,25 +168,25 @@ describe("morning brief cron delivery", () => {
     expect(body.subject).toBe("1 done overnight");
     expect(body.text).toContain("Sent the first overnight report.");
     expect((await fixture.db.workspaceReportSettings.findUniqueOrThrow({ where: { workspaceId: workspace.id } })).lastSentAt?.toISOString())
-      .toBe("2026-12-17T17:05:00.000Z");
+      .toBe("2026-12-17T14:05:00.000Z");
   });
 
   it("does not send after a new workspace owner turns the morning email off", async () => {
     await fixture.db.user.create({ data: { id: "opt-out-owner", name: "Opt out", email: "opt-out@example.test", emailVerified: true } });
     const workspace = await ensurePersonalWorkspace("opt-out-owner");
     await saveReportSettings(workspace.id, "opt-out-owner", {
-      emailEnabled: false, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/Los_Angeles",
+      emailEnabled: false, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/New_York",
     });
     await fixture.db.action.create({
       data: {
         workspaceId: workspace.id, agentName: "Codex", verb: "Sent",
         summary: "Sent a report after opting out.", category: "communication", status: "completed", system: "Email",
-        occurredAt: new Date("2026-12-16T16:00:00Z"), createdAt: new Date("2026-12-16T16:00:00Z"),
+        occurredAt: new Date("2026-12-16T12:00:00Z"), createdAt: new Date("2026-12-16T12:00:00Z"),
       },
     });
     const fetch = vi.fn().mockResolvedValue(Response.json({ id: "email-opt-out" }));
     vi.stubGlobal("fetch", fetch);
-    const optedOut = await runMorningBriefCron(new Date("2026-12-16T17:05:00Z"), origin);
+    const optedOut = await runMorningBriefCron(new Date("2026-12-16T14:05:00Z"), origin);
     expect(optedOut.results.find(result => result.workspaceId === workspace.id)).toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
     expect((await fixture.db.workspaceReportSettings.findUniqueOrThrow({ where: { workspaceId: workspace.id } })).lastSentAt).toBeNull();

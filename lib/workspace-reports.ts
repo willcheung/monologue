@@ -10,13 +10,13 @@ export const reportSettingsSchema = z.object({
   timeZone: z.string().max(100).refine(value => { try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; } }),
 }).strict().refine(value => !value.slackEnabled || Boolean(value.slackChannel), { message: "Choose a Slack channel." });
 
-// New personal and shared workspaces start with the morning email on.
+// New personal and shared workspaces start with the morning email on at 9:00 AM Eastern.
 export const newWorkspaceReportSettings = {
-  emailEnabled: true, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/Los_Angeles",
+  emailEnabled: true, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/New_York",
 } as const;
 
-// Existing workspaces that never saved settings keep the previous off state.
-export const unsavedReportSettings = { ...newWorkspaceReportSettings, emailEnabled: false };
+// Existing workspaces that never saved settings keep the previous off state and Pacific fallback.
+export const unsavedReportSettings = { ...newWorkspaceReportSettings, emailEnabled: false, timeZone: "America/Los_Angeles" };
 export async function saveReportSettings(workspaceId: string, userId: string | null, input: unknown) {
   const parsed = reportSettingsSchema.safeParse(input);
   if (!parsed.success) throw new WorkspaceError("Choose a valid time, timezone, and destination.");

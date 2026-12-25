@@ -338,7 +338,7 @@ model WorkspaceReportSettings {
   slackEnabled Boolean @default(false)
   slackChannel String?
   hour Int @default(9)
-  timeZone String @default("America/Los_Angeles")
+  timeZone String @default("America/New_York")
   lastSentAt DateTime?
   updatedAt DateTime @updatedAt
 }
