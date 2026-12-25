@@ -167,6 +167,25 @@ describe("morning brief email", () => {
     expect(many.text).not.toContain("Completed overnight task 0");
   });
 
+  it("renders an empty brief without throwing or inventing activity", () => {
+    const empty: MorningBrief = {
+      since: "2026-12-15T18:00:00.000Z", timeZone: "America/Los_Angeles",
+      needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
+    };
+    expect(morningBriefSubject(empty)).toBe("Morning brief");
+    const email = emailFor(empty);
+    expect(email.subject).toBe("Morning brief");
+    expect(email.openCount).toBe(0);
+    expect(email.text).toContain("Studio morning brief");
+    expect(email.text).toContain("Open the feed:");
+    expect(email.text).toContain("Adjust or turn off this morning email");
+    expect(email.html).toContain("Open your feed");
+    expect(email.text).not.toContain("didn't run");
+    expect(email.html).not.toContain("didn't run");
+    expect(email.text).not.toContain("Needs you");
+    expect(email.html).not.toContain("Hasn&#39;t reported");
+  });
+
   it("confirms only an accepted Resend receipt", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ id: "provider-email-id" }));
     vi.stubGlobal("fetch", fetch);

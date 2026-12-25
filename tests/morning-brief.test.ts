@@ -80,4 +80,13 @@ describe("morning brief grouping", () => {
     expect(isQuietMorningBrief(brief)).toBe(false);
     expect(isQuietMorningBrief({ ...brief, failed: [], waiting: [], needsYou: [], doneCount: 0, hasntReported: [] })).toBe(true);
   });
+
+  it("builds an empty quiet brief when a workspace has no reports or watched agents", () => {
+    const since = new Date("2026-12-19T18:00:00Z");
+    const brief = groupMorningBrief({ since, timeZone: "UTC", openAndRecent: [], completed: [], amounts: [] });
+    expect(brief).toMatchObject({
+      needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
+    });
+    expect(isQuietMorningBrief(brief)).toBe(true);
+  });
 });

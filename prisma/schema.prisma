@@ -334,11 +334,11 @@ model WorkspaceInvitation {
 model WorkspaceReportSettings {
   workspaceId String @id
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  emailEnabled Boolean @default(false)
+  emailEnabled Boolean @default(true)
   slackEnabled Boolean @default(false)
   slackChannel String?
   hour Int @default(9)
-  timeZone String @default("America/Los_Angeles")
+  timeZone String @default("America/New_York")
   lastSentAt DateTime?
   updatedAt DateTime @updatedAt
 }
