@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { actionInputSchema, attributeSelfReportedAction } from "@/lib/action-schema";
+import { invalidActionError, invalidActionQueryError, invalidJsonActionError, unauthorizedActionError } from "@/lib/action-api-errors";
+import { actionInputSchema, actionListQuerySchema, attributeSelfReportedAction } from "@/lib/action-schema";
 import { createAction, listActions } from "@/lib/actions";
 import { ensureReportingAgent } from "@/lib/agents";
 import { db } from "@/lib/db";
@@ -9,11 +10,15 @@ import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE, authenticateApiRequest, hasApiSc
 export const runtime = "nodejs";
 
 function unauthorized() {
-  return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json(unauthorizedActionError(), { status: 401 });
 }
 
 function forbidden() {
   return NextResponse.json({ success: false, error: "This agent connection does not have permission" }, { status: 403 });
+}
+
+function queryValue(params: URLSearchParams, key: string) {
+  return params.get(key) || undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -24,15 +29,12 @@ export async function POST(request: NextRequest) {
   try {
     json = await request.json();
   } catch {
-    return NextResponse.json({ success: false, error: "Request body must be valid JSON" }, { status: 400 });
+    return NextResponse.json(invalidJsonActionError(), { status: 400 });
   }
 
   const parsed = actionInputSchema.safeParse(json);
   if (!parsed.success) {
-    return NextResponse.json(
-      { success: false, error: "Invalid action", issues: parsed.error.flatten().fieldErrors },
-      { status: 400 },
-    );
+    return NextResponse.json(invalidActionError(parsed.error, json), { status: 400 });
   }
 
   try {
@@ -47,7 +49,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, id: action.id, ...(duplicate && { duplicate: true }) }, { status: duplicate ? 200 : 201 });
   } catch (error) {
     if (!(error instanceof WorkspaceError)) throw error;
-    return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    const body = error.status === 401
+      ? unauthorizedActionError(error.message)
+      : { success: false, error: error.message };
+    return NextResponse.json(body, { status: error.status });
   }
 }
 
@@ -56,15 +61,24 @@ export async function GET(request: NextRequest) {
   if (!credential) return unauthorized();
   if (!hasApiScope(credential, ACTION_READ_SCOPE)) return forbidden();
   const params = request.nextUrl.searchParams;
+  const query = actionListQuerySchema.safeParse({
+    category: queryValue(params, "category"),
+    status: queryValue(params, "status"),
+    from: queryValue(params, "from"),
+    to: queryValue(params, "to"),
+  });
+  if (!query.success) {
+    return NextResponse.json(invalidActionQueryError(query.error), { status: 400 });
+  }
   const actions = await listActions({
     agent: params.get("agent") || undefined,
-    category: params.get("category") || undefined,
-    status: params.get("status") || undefined,
+    category: query.data.category,
+    status: query.data.status,
     open: params.get("open") === "true" || params.get("open") === "1" ? true : undefined,
     system: params.get("system") || undefined,
     project: params.get("project") || undefined,
-    from: params.get("from") || undefined,
-    to: params.get("to") || undefined,
+    from: query.data.from,
+    to: query.data.to,
     search: params.get("search") || undefined,
   }, credential.workspaceId);
   return NextResponse.json({ success: true, actions }, { headers: { "Cache-Control": "private, no-store" } });
