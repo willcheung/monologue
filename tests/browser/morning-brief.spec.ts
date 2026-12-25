@@ -74,3 +74,19 @@ test("personal workspaces can open and save morning email settings", async ({ pa
   await page.getByRole("button", { name: "Save report settings" }).click();
   await expect(page.getByRole("status")).toContainText("Saved");
 });
+
+test("new workspaces start with the morning email on and can turn it off", async ({ page, baseURL }, testInfo) => {
+  const setup = await page.request.post("/api/workspaces", {
+    headers: { origin: baseURL! }, data: { name: "Default email " + testInfo.project.name },
+  });
+  expect(setup.status()).toBe(201);
+  const { workspace } = await setup.json();
+  await page.goto("/settings/reports?workspaceId=" + workspace.id);
+  await expect(page.getByText("New workspaces start with this on.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Email the morning brief/ })).toBeChecked();
+  await page.getByRole("checkbox", { name: /Email the morning brief/ }).uncheck();
+  await page.getByRole("button", { name: "Save report settings" }).click();
+  await expect(page.getByRole("status")).toContainText("Morning email is off");
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: /Email the morning brief/ })).not.toBeChecked();
+});
