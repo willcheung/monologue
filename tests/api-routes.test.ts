@@ -46,6 +46,8 @@ import { POST as requestConnection } from "@/app/api/connect/request/route";
 import { POST as approveConnection } from "@/app/api/connect/approve/route";
 import { POST as pollConnection } from "@/app/api/connect/poll/route";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE, createWorkspaceAgentApiKey, DEFAULT_AGENT_SCOPES } from "@/lib/api-keys";
+import { ACTION_API_DOCS, ACTION_API_KEY_DOCS, ACTION_MCP_URL, MINIMAL_ACTION_EXAMPLE } from "@/lib/action-api-errors";
+import { CATEGORIES, STATUSES } from "@/lib/constants";
 import { createSharedWorkspace, inviteWorkspaceMember, removeWorkspaceMember } from "@/lib/workspace-service";
 import { getWorkspaceInvitationInfo } from "@/lib/workspace-invitation-info";
 import { DELETE as deleteWorkspace } from "@/app/api/workspaces/route";
@@ -378,8 +380,23 @@ describe("browser timeline pages", () => {
 
 describe("REST action routes", () => {
   it.each([undefined, "unknown-fixture-key"])("rejects unauthenticated reads and writes (%s)", async token => {
-    expect((await postAction(actionRequest("POST", token, report))).status).toBe(401);
-    expect((await getActions(actionRequest("GET", token))).status).toBe(401);
+    const posted = await postAction(actionRequest("POST", token, report));
+    const listed = await getActions(actionRequest("GET", token));
+    expect(posted.status).toBe(401);
+    expect(listed.status).toBe(401);
+    for (const response of [posted, listed]) {
+      const body = await response.json();
+      expect(body).toMatchObject({
+        success: false,
+        error: "Unauthorized",
+        docs: { mcp: ACTION_MCP_URL, apiKey: ACTION_API_KEY_DOCS },
+      });
+      expect(body.hint).toContain("Authorization: Bearer <MONOLOGUE_API_KEY>");
+      expect(body.hint).toContain("https://www.monologue.events/mcp");
+      expect(body.hint).toContain("https://www.monologue.events/developers#api-key");
+      expect(JSON.stringify(body)).not.toContain(token ?? "unknown-fixture-key");
+      expect(JSON.stringify(body)).not.toMatch(/stack|mlg_live_/i);
+    }
     expect(await fixture.db.action.count()).toBe(0);
     expect(await fixture.db.agent.count()).toBe(0);
   });
@@ -412,7 +429,24 @@ describe("REST action routes", () => {
     const key = await createKey();
     const response = await postAction(actionRequest("POST", key.key, input));
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ success: false, error: "Invalid action" });
+    expect(await response.json()).toMatchObject({ success: false, error: "Invalid action", docs: ACTION_API_DOCS });
+    expect(await fixture.db.action.count()).toBe(0);
+  });
+
+  it("returns schema-derived allowed values and an example for invalid action fields", async () => {
+    const key = await createKey();
+    const response = await postAction(actionRequest("POST", key.key, { category: "research", status: "attention" }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      success: false,
+      error: "Invalid action",
+      docs: "https://www.monologue.events/developers",
+      example: MINIMAL_ACTION_EXAMPLE,
+    });
+    expect(body.issues.agentName).toBeDefined();
+    expect(body.allowedValues.category).toEqual([...CATEGORIES]);
+    expect(body.allowedValues.status).toEqual([...STATUSES]);
     expect(await fixture.db.action.count()).toBe(0);
   });
 
@@ -422,8 +456,22 @@ describe("REST action routes", () => {
       method: "POST", headers: { Authorization: `Bearer ${key.key}`, "Content-Type": "application/json" }, body: "{",
     }));
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "Request body must be valid JSON" });
+    expect(await response.json()).toMatchObject({
+      error: "Request body must be valid JSON",
+      example: MINIMAL_ACTION_EXAMPLE,
+      docs: ACTION_API_DOCS,
+    });
     expect(await fixture.db.action.count()).toBe(0);
+  });
+
+  it("returns allowed values when GET filters use an unknown category or status", async () => {
+    const key = await createKey();
+    const response = await getActions(actionRequest("GET", key.key, undefined, "?category=research&status=attention"));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body).toMatchObject({ success: false, error: "Invalid query", docs: ACTION_API_DOCS });
+    expect(body.allowedValues.category).toEqual([...CATEGORIES]);
+    expect(body.allowedValues.status).toEqual([...STATUSES]);
   });
 
   it("assigns workspace, agent, person, and provenance from the credential", async () => {
