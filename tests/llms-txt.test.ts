@@ -58,9 +58,36 @@ describe("llms.txt discovery files", () => {
     expect(body).toContain("self-reported");
     expect(body).toContain("grokBotName");
     expect(body).toContain("nextCursor");
+    expect(body).toContain("attention");
+    expect(body).toContain("resolvesExternalId");
+    expect(body).toContain("triageState");
+    expect(body).toContain("needs_you");
+    expect(body).toContain("`open`");
     for (const category of CATEGORIES) expect(body).toContain(category);
     for (const status of STATUSES) expect(body).toContain(status);
     expect(body).not.toMatch(overclaim);
+  });
+
+  it("documents REST POST fields without advertising MCP-only grokBotName", async () => {
+    const body = await getLlmsFullTxt().text();
+    const restPost = body.slice(body.indexOf("### POST "), body.indexOf("### GET "));
+    const restGet = body.slice(body.indexOf("### GET "), body.indexOf("## Categories and statuses"));
+    const reportAction = body.slice(body.indexOf("### report_action"), body.indexOf("### read_timeline"));
+    const readTimeline = body.slice(body.indexOf("### read_timeline"), body.indexOf("## REST API"));
+
+    expect(reportAction).toContain("`attention`");
+    expect(reportAction).toContain("`resolvesExternalId`");
+    expect(reportAction).toContain("`grokBotName`");
+    expect(readTimeline).toContain("`open`");
+    expect(readTimeline).toContain("`attention`");
+    expect(readTimeline).toContain("`triageState`");
+    expect(restPost).toContain("`attention`");
+    expect(restPost).toContain("`resolvesExternalId`");
+    expect(restPost).not.toContain("Optional fields match the MCP");
+    expect(restPost).not.toContain("grokBotName");
+    expect(restGet).toContain("`open`");
+    expect(reportAction).toContain("MCP-only");
+    expect(reportAction).toContain("returns `400` for `grokBotName`");
   });
 
   it("keeps both files in sync with the valid action categories and statuses", async () => {

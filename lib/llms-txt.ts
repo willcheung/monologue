@@ -1,5 +1,5 @@
 import { ACTION_REPORT_EXAMPLE } from "./action-report-example";
-import { CATEGORIES, STATUSES } from "./constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, STATUSES, TRIAGE_STATES } from "./constants";
 import { PUBLIC_SITE_URL } from "./distribution-content";
 import { MCP_URL } from "./setup-prompt";
 
@@ -9,6 +9,7 @@ export const LLMS_REF = "llms";
 const origin = PUBLIC_SITE_URL;
 const categoryList = CATEGORIES.map((value) => `\`${value}\``).join(", ");
 const statusList = STATUSES.map((value) => `\`${value}\``).join(", ");
+const triageStateList = TRIAGE_STATES.map((value) => `\`${value}\``).join(", ");
 
 function attributed(path: string) {
   return `${origin}${path}?ref=${LLMS_REF}`;
@@ -120,18 +121,20 @@ Requires \`actions:write\`. Records an external action or meaningful attempt. St
 
 Required: \`verb\`, \`summary\`, \`category\`, \`status\`, \`system\`.
 
-Optional: \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`, \`currency\`, \`url\`, \`metadata\`, \`occurredAt\`, \`grokBotName\`.
+Optional: \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`, \`currency\`, \`url\`, \`metadata\`, \`occurredAt\`, \`attention\`, \`resolvesExternalId\`, \`grokBotName\`.
 
 - \`verb\`: 1–80 characters
 - \`summary\`: 1–1000 characters
 - \`system\`: 1–100 characters
-- \`objectType\`, \`objectName\`, \`project\`, \`externalId\`: 1–500 characters when present
+- \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`resolvesExternalId\`: 1–500 characters when present
 - \`value\`: finite number
 - \`currency\`: three-letter code such as \`USD\`
 - \`url\`: absolute HTTP or HTTPS link, max 2048 characters, no embedded credentials
 - \`metadata\`: JSON object for extra details
 - \`occurredAt\`: ISO 8601 timestamp with an offset
-- \`grokBotName\`: current Grok Bot name, 1–100 characters, when reporting from Grok Bot
+- \`attention\`: \`${ATTENTION_NEEDS_YOU}\` only. Stored only when \`status\` is \`pending\`; otherwise ignored
+- \`resolvesExternalId\`: earlier open pending report from the same agent and system to mark resolved
+- \`grokBotName\`: MCP-only. Current Grok Bot name, 1–100 characters, when reporting from Grok Bot. REST \`POST /api/actions\` is strict and returns \`400\` for \`grokBotName\`
 - \`category\`: ${categoryList}
 - \`status\`: ${statusList}
 
@@ -139,11 +142,11 @@ Optional: \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`
 
 Requires \`actions:read\`, included in the standard read-and-write approval. Reads the connected workspace timeline, including other agents' reports. Newest first. Defaults to 25 actions, maximum 100. Pass \`nextCursor\` as \`cursor\` with the same filters for the next page. Raw metadata and credential identifiers are excluded. Reading creates no activity events.
 
-Optional filters: \`search\` (1–300), \`agentName\`, \`agentId\`, \`system\`, \`project\`, \`category\`, \`status\`, \`from\`, \`to\`, \`limit\` (1–100), \`cursor\`.
+Optional filters: \`search\` (1–300), \`agentName\`, \`agentId\`, \`system\`, \`project\`, \`category\`, \`status\`, \`open\`, \`from\`, \`to\`, \`limit\` (1–100), \`cursor\`.
 
-\`from\` and \`to\` need ISO timestamps with a timezone. \`from\` must not be later than \`to\`.
+\`open: true\` returns failed or pending reports that are still unresolved (\`triageState\` is null). \`from\` and \`to\` need ISO timestamps with a timezone. \`from\` must not be later than \`to\`.
 
-Returned action fields: \`id\`, \`agentId\`, \`agentName\`, \`verb\`, \`summary\`, \`category\`, \`status\`, \`system\`, \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`, \`currency\`, \`url\`, \`source\`, \`occurredAt\`.
+Returned action fields: \`id\`, \`agentId\`, \`agentName\`, \`verb\`, \`summary\`, \`category\`, \`status\`, \`attention\`, \`triageState\`, \`system\`, \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`, \`currency\`, \`url\`, \`source\`, \`occurredAt\`. \`attention\` is \`${ATTENTION_NEEDS_YOU}\` or null. \`triageState\` is ${triageStateList}, or null when still open.
 
 ## REST API
 
@@ -151,7 +154,7 @@ Both REST routes require \`Authorization: Bearer <key>\`.
 
 ### POST ${origin}/api/actions
 
-Creates a report. Required: \`agentName\`, \`verb\`, \`summary\`, \`category\`, \`status\`, \`system\`. Optional fields match the MCP action fields above, plus \`agentId\` and \`source\`. Unknown properties are rejected.
+Creates a report. Required: \`agentName\`, \`verb\`, \`summary\`, \`category\`, \`status\`, \`system\`. Optional: \`agentId\`, \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`, \`currency\`, \`url\`, \`source\`, \`metadata\`, \`occurredAt\`, \`attention\`, \`resolvesExternalId\`. Unknown properties are rejected with \`400\`.
 
 The server stores agent-key ingestion as \`self_reported\`. \`verified\` and \`observed\` are reserved source values and are not used for current agent-key or MCP ingestion.
 
@@ -175,7 +178,7 @@ curl -X POST ${origin}/api/actions \\
 
 ### GET ${origin}/api/actions
 
-Returns newest actions first as \`{ "success": true, "actions": [...] }\`. Optional query filters: \`agent\`, \`category\`, \`status\`, \`system\`, \`project\`, \`from\`, \`to\`, \`search\`. Date-only bounds such as \`2026-10-02\` use inclusive UTC days. Timestamps with an explicit offset query an exact interval. Requires read scope.
+Returns newest actions first as \`{ "success": true, "actions": [...] }\`. Optional query filters: \`agent\`, \`category\`, \`status\`, \`open\`, \`system\`, \`project\`, \`from\`, \`to\`, \`search\`. \`open=true\` returns failed or pending reports that are still unresolved. Date-only bounds such as \`2026-10-02\` use inclusive UTC days. Timestamps with an explicit offset query an exact interval. Requires read scope.
 
 ## Categories and statuses
 
