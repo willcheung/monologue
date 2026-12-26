@@ -19,13 +19,35 @@ test("shows a fixture read-back below the sample feed and keeps sign-up first", 
   await expect(readback).not.toContainText("maxRetries");
   await expect(readback.locator("a, button")).toHaveCount(0);
 
+  const brief = page.getByRole("region", { name: "Morning brief" });
+  await expect(brief).toBeVisible();
+  await expect(brief.getByText("Nightly backup bot hasn't reported")).toBeVisible();
+  await expect(brief.getByText(/didn't run/)).toHaveCount(0);
+  const failed = brief.locator(".morning-brief-item").filter({ hasText: "Sent the signed contract to legal." });
+  await failed.getByRole("button", { name: "Resolve" }).click();
+  await expect(failed.getByText("resolved")).toBeVisible();
+  await failed.getByRole("button", { name: "Undo" }).click();
+  await expect(failed.getByRole("button", { name: "Resolve" })).toBeVisible();
+  await brief.getByRole("button", { name: "Pause watch" }).click();
+  await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toHaveCount(0);
+
   const bannerBox = await banner.boundingBox();
+  const briefBox = await brief.boundingBox();
   const feedBox = await feed.boundingBox();
   const readbackBox = await readback.boundingBox();
-  expect(bannerBox && feedBox && readbackBox).toBeTruthy();
-  expect(bannerBox!.y).toBeLessThan(feedBox!.y);
+  expect(bannerBox && briefBox && feedBox && readbackBox).toBeTruthy();
+  expect(bannerBox!.y).toBeLessThan(briefBox!.y);
+  expect(briefBox!.y).toBeLessThan(feedBox!.y);
   expect(readbackBox!.y).toBeGreaterThan(feedBox!.y);
   expect(apiCalls).toEqual([]);
+});
+
+test("homepage headline is server-rendered as what agents did", async ({ page }) => {
+  const response = await page.request.get("/");
+  expect(response.ok()).toBeTruthy();
+  const html = await response.text();
+  expect(html).toMatch(/agents <em class="rotating-action"[^>]*>did\.<\/em>/);
+  expect(html).not.toMatch(/agents <em class="rotating-action"[^>]*>sent\.<\/em>/);
 });
 
 test("homepage sample sits under Get started and links to the fixture", async ({ page }) => {

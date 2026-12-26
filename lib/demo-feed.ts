@@ -1,4 +1,6 @@
 import type { Action, Prisma } from "@prisma/client";
+import type { MorningBrief, MorningBriefDoneGroup, MorningBriefItem } from "./morning-brief";
+import { silenceMessage } from "./silence-watchdog";
 
 // Static sample feed. These records are never stored and must not be loaded from a workspace.
 const DAY = "2026-03-18";
@@ -78,4 +80,56 @@ const byId = new Map(DEMO_FEED_ACTIONS.map(action => [action.id, action]));
 
 export function demoAction(id: string) {
   return byId.get(id);
+}
+
+const DEMO_BRIEF_SINCE = "2026-03-17T18:00:00.000Z";
+const DEMO_SILENT_AGENT = {
+  agentId: "demo-nightly-backup",
+  agentName: "Nightly backup bot",
+  lastReportedAt: "2026-03-17T02:10:00.000Z",
+} as const;
+
+function demoBriefItem(action: Action): MorningBriefItem {
+  return {
+    id: action.id,
+    agentId: action.agentId,
+    agentName: action.agentName,
+    summary: action.summary,
+    status: action.status,
+    attention: action.attention,
+    triageState: action.triageState,
+    system: action.system,
+    url: action.url,
+    occurredAt: action.occurredAt.toISOString(),
+    reportedByUser: null,
+  };
+}
+
+// Static sample brief for /demo. Built only from the fixture; never loads a workspace.
+export function demoMorningBrief(): MorningBrief {
+  const failed = DEMO_FEED_ACTIONS.filter(action => action.status === "failed").map(demoBriefItem);
+  const waiting = DEMO_FEED_ACTIONS.filter(action => action.status === "pending" && action.attention !== "needs_you").map(demoBriefItem);
+  const needsYou = DEMO_FEED_ACTIONS.filter(action => action.status === "pending" && action.attention === "needs_you").map(demoBriefItem);
+  const completed = DEMO_FEED_ACTIONS.filter(action => action.status === "completed");
+  const counts = new Map<string, MorningBriefDoneGroup>();
+  for (const action of completed) {
+    const key = action.agentId ?? `name:${action.agentName}`;
+    const current = counts.get(key);
+    if (current) current.count += 1;
+    else counts.set(key, { agentId: action.agentId, agentName: action.agentName, count: 1 });
+  }
+  return {
+    since: DEMO_BRIEF_SINCE,
+    timeZone: "UTC",
+    needsYou,
+    failed,
+    waiting,
+    hasntReported: [{
+      ...DEMO_SILENT_AGENT,
+      message: silenceMessage(DEMO_SILENT_AGENT.agentName, new Date(DEMO_SILENT_AGENT.lastReportedAt), "UTC"),
+    }],
+    done: [...counts.values()].sort((a, b) => b.count - a.count || a.agentName.localeCompare(b.agentName)),
+    doneCount: completed.length,
+    reportedAmounts: [],
+  };
 }
