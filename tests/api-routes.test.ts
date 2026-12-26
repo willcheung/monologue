@@ -40,10 +40,14 @@ import { DELETE as deleteAgentRoute } from "@/app/api/agents/[agentId]/route";
 import { readTimeline } from "@/lib/mcp-timeline";
 import { GET as getFeed } from "@/app/api/feed/route";
 import { GET as getActions, POST as postAction } from "@/app/api/actions/route";
+import { POST as triageActionRoute } from "@/app/api/actions/[id]/triage/route";
+import { loadMorningBrief } from "@/lib/morning-brief";
 import { POST as requestConnection } from "@/app/api/connect/request/route";
 import { POST as approveConnection } from "@/app/api/connect/approve/route";
 import { POST as pollConnection } from "@/app/api/connect/poll/route";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE, createWorkspaceAgentApiKey, DEFAULT_AGENT_SCOPES } from "@/lib/api-keys";
+import { ACTION_API_DOCS, ACTION_API_KEY_DOCS, ACTION_MCP_URL, MINIMAL_ACTION_EXAMPLE } from "@/lib/action-api-errors";
+import { CATEGORIES, STATUSES } from "@/lib/constants";
 import { createSharedWorkspace, inviteWorkspaceMember, removeWorkspaceMember } from "@/lib/workspace-service";
 import { getWorkspaceInvitationInfo } from "@/lib/workspace-invitation-info";
 import { DELETE as deleteWorkspace } from "@/app/api/workspaces/route";
@@ -202,7 +206,7 @@ describe("permanent shared workspace deletion", () => {
       expect((await postAction(actionRequest("POST", credential.key, report))).status).toBe(201);
     }
     const { token } = await inviteWorkspaceMember(id, userId, "next@example.test");
-    await db.workspaceReportSettings.create({ data: { workspaceId: id } });
+    expect(await db.workspaceReportSettings.findUnique({ where: { workspaceId: id } })).toMatchObject({ emailEnabled: true });
     const claim = await startConnection();
     expect((await approve(claim, DEFAULT_AGENT_SCOPES, id)).status).toBe(200);
     const clientId = "workspace-deletion-client";
@@ -376,8 +380,23 @@ describe("browser timeline pages", () => {
 
 describe("REST action routes", () => {
   it.each([undefined, "unknown-fixture-key"])("rejects unauthenticated reads and writes (%s)", async token => {
-    expect((await postAction(actionRequest("POST", token, report))).status).toBe(401);
-    expect((await getActions(actionRequest("GET", token))).status).toBe(401);
+    const posted = await postAction(actionRequest("POST", token, report));
+    const listed = await getActions(actionRequest("GET", token));
+    expect(posted.status).toBe(401);
+    expect(listed.status).toBe(401);
+    for (const response of [posted, listed]) {
+      const body = await response.json();
+      expect(body).toMatchObject({
+        success: false,
+        error: "Unauthorized",
+        docs: { mcp: ACTION_MCP_URL, apiKey: ACTION_API_KEY_DOCS },
+      });
+      expect(body.hint).toContain("Authorization: Bearer <MONOLOGUE_API_KEY>");
+      expect(body.hint).toContain("https://www.monologue.events/mcp");
+      expect(body.hint).toContain("https://www.monologue.events/developers#api-key");
+      expect(JSON.stringify(body)).not.toContain(token ?? "unknown-fixture-key");
+      expect(JSON.stringify(body)).not.toMatch(/stack|mlg_live_/i);
+    }
     expect(await fixture.db.action.count()).toBe(0);
     expect(await fixture.db.agent.count()).toBe(0);
   });
@@ -410,7 +429,24 @@ describe("REST action routes", () => {
     const key = await createKey();
     const response = await postAction(actionRequest("POST", key.key, input));
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ success: false, error: "Invalid action" });
+    expect(await response.json()).toMatchObject({ success: false, error: "Invalid action", docs: ACTION_API_DOCS });
+    expect(await fixture.db.action.count()).toBe(0);
+  });
+
+  it("returns schema-derived allowed values and an example for invalid action fields", async () => {
+    const key = await createKey();
+    const response = await postAction(actionRequest("POST", key.key, { category: "research", status: "attention" }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      success: false,
+      error: "Invalid action",
+      docs: "https://www.monologue.events/developers",
+      example: MINIMAL_ACTION_EXAMPLE,
+    });
+    expect(body.issues.agentName).toBeDefined();
+    expect(body.allowedValues.category).toEqual([...CATEGORIES]);
+    expect(body.allowedValues.status).toEqual([...STATUSES]);
     expect(await fixture.db.action.count()).toBe(0);
   });
 
@@ -420,8 +456,22 @@ describe("REST action routes", () => {
       method: "POST", headers: { Authorization: `Bearer ${key.key}`, "Content-Type": "application/json" }, body: "{",
     }));
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "Request body must be valid JSON" });
+    expect(await response.json()).toMatchObject({
+      error: "Request body must be valid JSON",
+      example: MINIMAL_ACTION_EXAMPLE,
+      docs: ACTION_API_DOCS,
+    });
     expect(await fixture.db.action.count()).toBe(0);
+  });
+
+  it("returns allowed values when GET filters use an unknown category or status", async () => {
+    const key = await createKey();
+    const response = await getActions(actionRequest("GET", key.key, undefined, "?category=research&status=attention"));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body).toMatchObject({ success: false, error: "Invalid query", docs: ACTION_API_DOCS });
+    expect(body.allowedValues.category).toEqual([...CATEGORIES]);
+    expect(body.allowedValues.status).toEqual([...STATUSES]);
   });
 
   it("assigns workspace, agent, person, and provenance from the credential", async () => {
@@ -706,6 +756,10 @@ describe("hosted billing", () => {
     expect((await readTimeline({ limit: 25 }, personal)).actions.map(row => row.system).sort())
       .toEqual(["Fixture system 0", "Fixture system 2"]);
     expect((await readTimeline({ limit: 25, system: "Fixture system 3" }, personal)).actions).toEqual([]);
+    expect((await readTimeline({ open: true, limit: 25 }, personal)).actions).toEqual([]);
+    const lockedBrief = await loadMorningBrief(personal, await (await import("@/lib/billing-access")).workspaceFeedAccess(personal));
+    expect(lockedBrief.failed).toEqual([]);
+    expect(lockedBrief.doneCount).toBe(2);
     expect((await (await getFeed(new Request(`${origin}/api/feed?workspaceId=${personal}`))).json()).actions).toHaveLength(2);
     const options = await feedOptions(personal);
     expect(options.projects).toEqual(["Fixture project 0", "Fixture project 2"]);
@@ -910,5 +964,118 @@ describe("hosted billing", () => {
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ clientSecret: null, pending: false });
     expect((await fixture.db.billingAccount.findUniqueOrThrow({ where: { userId: owner } })).quantity).toBe(2);
+  });
+});
+
+describe("needs you reporting, open timeline, and triage", () => {
+  function triageRequest(id: string, body: unknown, workspaceId = "route-workspace", headers: Record<string, string> = {}) {
+    return triageActionRoute(new Request(`${origin}/api/actions/${id}/triage`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", "x-monologue-workspace": workspaceId, ...headers },
+      body: JSON.stringify(body),
+    }), { params: Promise.resolve({ id }) });
+  }
+
+  it("stores needs_you only on pending reports and resolves an earlier open pending item without breaking retries", async () => {
+    const key = await createKey();
+    const pending = await postAction(actionRequest("POST", key.key, {
+      ...report, status: "pending", attention: "needs_you", externalId: "needs-approval", summary: "Waiting for approval",
+    }));
+    expect(pending.status).toBe(201);
+    const pendingId = (await pending.json()).id;
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: pendingId } })).toMatchObject({
+      status: "pending", attention: "needs_you", triageState: null,
+    });
+    const ignored = await postAction(actionRequest("POST", key.key, {
+      ...report, status: "completed", attention: "needs_you", externalId: "completed-ignore-attention",
+    }));
+    expect(ignored.status).toBe(201);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: (await ignored.json()).id } })).attention).toBeNull();
+
+    const finished = await postAction(actionRequest("POST", key.key, {
+      ...report, status: "completed", externalId: "approval-finished", resolvesExternalId: "needs-approval",
+      summary: "Approval finished",
+    }));
+    expect(finished.status).toBe(201);
+    const finishedId = (await finished.json()).id;
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: pendingId } })).toMatchObject({
+      status: "pending", attention: "needs_you", summary: "Waiting for approval",
+      triageState: "resolved", resolvedByActionId: finishedId,
+    });
+    const retry = await postAction(actionRequest("POST", key.key, {
+      ...report, status: "completed", externalId: "approval-finished", resolvesExternalId: "needs-approval",
+      summary: "Changed retry text",
+    }));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ success: true, id: finishedId, duplicate: true });
+    expect(await fixture.db.action.count({ where: { workspaceId: "route-workspace" } })).toBe(3);
+  });
+
+  it("returns attention, triageState, and open items from REST and MCP timeline reads", async () => {
+    const key = await createKey();
+    await postAction(actionRequest("POST", key.key, { ...report, status: "pending", attention: "needs_you", externalId: "open-pending" }));
+    await postAction(actionRequest("POST", key.key, { ...report, status: "failed", externalId: "open-failed", summary: "Failed send" }));
+    await postAction(actionRequest("POST", key.key, { ...report, status: "completed", externalId: "done-item" }));
+    const pendingId = (await fixture.db.action.findFirstOrThrow({ where: { externalId: "open-pending" } })).id;
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace: { id: "route-workspace" } });
+    expect((await triageRequest(pendingId, { state: "dismissed" })).status).toBe(200);
+
+    const open = await (await getActions(actionRequest("GET", key.key, undefined, "?open=true"))).json();
+    expect(open.actions.map((row: { externalId: string }) => row.externalId)).toEqual(["open-failed"]);
+    expect(open.actions[0]).toMatchObject({ attention: null, triageState: null, status: "failed" });
+    const all = await (await getActions(actionRequest("GET", key.key))).json();
+    expect(all.actions.find((row: { id: string }) => row.id === pendingId)).toMatchObject({ attention: "needs_you", triageState: "dismissed" });
+    expect((await readTimeline({ open: true, limit: 25 }, "route-workspace")).actions.map(row => row.status)).toEqual(["failed"]);
+    expect((await readTimeline({ limit: 25 }, "route-workspace")).actions.some(row => row.triageState === "dismissed")).toBe(true);
+  });
+
+  it("requires same-origin membership to triage, hides foreign actions, and supports undo", async () => {
+    const key = await createKey();
+    const created = await postAction(actionRequest("POST", key.key, { ...report, status: "failed", externalId: "triage-failed" }));
+    const id = (await created.json()).id;
+    fixture.canRead.mockImplementation((workspaceId: string) => workspaceId === "route-workspace");
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace: { id: "route-workspace" } });
+
+    expect((await triageRequest(id, { state: "resolved" }, "route-workspace", { Origin: "https://other.example.test" })).status).toBe(403);
+    fixture.context.mockResolvedValueOnce(null);
+    expect((await triageRequest(id, { state: "resolved" })).status).toBe(403);
+    expect((await triageRequest(id, { state: "resolved" }, "foreign-workspace")).status).toBe(403);
+
+    const foreign = await createKey("foreign-workspace", "route-outsider");
+    const foreignAction = await postAction(actionRequest("POST", foreign.key, { ...report, status: "pending", externalId: "foreign-pending" }));
+    const foreignId = (await foreignAction.json()).id;
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace: { id: "route-workspace" } });
+    expect((await triageRequest(foreignId, { state: "resolved" })).status).toBe(404);
+
+    expect((await triageRequest(id, { state: "resolved" })).status).toBe(200);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id } })).toMatchObject({ triageState: "resolved", triagedById: "route-owner" });
+    const openFeed = await (await getFeed(new Request(`${origin}/api/feed?workspaceId=route-workspace&status=attention`))).json();
+    expect(openFeed.actions.map((row: { id: string }) => row.id)).not.toContain(id);
+
+    expect((await triageRequest(id, { state: null })).status).toBe(200);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id } })).toMatchObject({ triageState: null, triagedAt: null, triagedById: null });
+  });
+
+  it("groups the morning brief from visible workspace reports", async () => {
+    const key = await createKey();
+    const now = new Date().toISOString();
+    await postAction(actionRequest("POST", key.key, {
+      ...report, status: "pending", attention: "needs_you", externalId: "brief-needs", summary: "Need a decision", occurredAt: now,
+    }));
+    await postAction(actionRequest("POST", key.key, {
+      ...report, status: "failed", externalId: "brief-failed", summary: "Send failed", occurredAt: now,
+    }));
+    await postAction(actionRequest("POST", key.key, {
+      ...report, status: "pending", externalId: "brief-wait", summary: "Waiting on Stripe", occurredAt: now,
+    }));
+    await postAction(actionRequest("POST", key.key, {
+      ...report, status: "completed", externalId: "brief-done", summary: "Sent it", value: 12.5, currency: "USD", occurredAt: now,
+    }));
+    const brief = await loadMorningBrief("route-workspace", await (await import("@/lib/billing-access")).workspaceFeedAccess("route-workspace"), { timeZone: "UTC" });
+    expect(brief.needsYou.map(item => item.summary)).toEqual(["Need a decision"]);
+    expect(brief.failed.map(item => item.summary)).toEqual(["Send failed"]);
+    expect(brief.waiting.map(item => item.summary)).toEqual(["Waiting on Stripe"]);
+    expect(brief.doneCount).toBe(1);
+    expect(brief.reportedAmounts[0]).toMatchObject({ currency: "USD", total: 12.5 });
   });
 });

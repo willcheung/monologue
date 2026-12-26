@@ -52,7 +52,7 @@ test("long reports, filters and details fit narrow screens and keep secondary pr
   expect(report.status()).toBe(201);
   const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto("/feed?workspaceId=" + id + "&project=" + project);
-  await page.getByRole("link", { name: "Needs attention" }).click();
+  await page.getByRole("link", { name: "Open items" }).click();
   await expect(page).toHaveURL(/status=attention/);
   await expect(page.locator(".timeline-event .amount")).toHaveText("$29.99");
   await fits();

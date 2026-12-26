@@ -12,10 +12,10 @@ import type { feedOptions } from "@/lib/feed-page";
 import { useBrowserTime, utcTimestamp } from "@/lib/use-browser-time";
 
 type Options = Awaited<ReturnType<typeof feedOptions>>;
-type FilterKey = Exclude<keyof ActionFilters, "search">;
+type FilterKey = Exclude<keyof ActionFilters, "search" | "open">;
 
 function statusLabel(status: string) {
-  return status === "attention" ? "Needs attention" : status[0].toUpperCase() + status.slice(1);
+  return status === "attention" ? "Open items" : status[0].toUpperCase() + status.slice(1);
 }
 
 function calendarDate(value: string, local: boolean) {
@@ -180,7 +180,7 @@ export function Filters({ workspaceId, params, selectedAgent }: {
           </div>
         </div> : <>
           <span role="status">Loading filter choices…</span>
-          {active.map(([key]) => <input key={key} type="hidden" name={key} value={params[key]} />)}
+          {active.map(([key]) => <input key={key} type="hidden" name={key} value={params[key] ?? ""} />)}
         </>}
       </details>
       {!open && active.length > 0 && <div className="active-filters">

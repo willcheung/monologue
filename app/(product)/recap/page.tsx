@@ -117,6 +117,7 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
       </section>
 
       <DailyReport report={dailyReport} workspaceId={context.workspace.id} shared={context.workspace.kind === "shared"} />
+      {context.role === "owner" && <p className="workspace-feature-note"><Link href={`/settings/reports?workspaceId=${encodeURIComponent(context.workspace.id)}`}>Morning email settings</Link></p>}
 
       <section className="ledger-agents">
         <div><h2>My agents</h2><p>Every agent in this workspace, including agents that were quiet this week.</p></div>

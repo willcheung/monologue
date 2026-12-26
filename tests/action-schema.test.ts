@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionInputSchema, attributeSelfReportedAction } from "@/lib/action-schema";
+import { actionInputSchema, actionListQuerySchema, attributeSelfReportedAction } from "@/lib/action-schema";
 import { buildActionWhere } from "@/lib/actions";
 import { CATEGORIES, CATEGORY_PRESENTATION } from "@/lib/constants";
 
@@ -18,6 +18,20 @@ describe("action validation", () => {
 
   it("rejects unknown properties", () => {
     expect(actionInputSchema.safeParse({ ...valid, internalThought:"secret" }).success).toBe(false);
+  });
+
+  it("rejects unknown list filters that are not in the schema constants", () => {
+    expect(actionListQuerySchema.safeParse({ category: "research" }).success).toBe(false);
+    expect(actionListQuerySchema.safeParse({ status: "attention" }).success).toBe(false);
+    expect(actionListQuerySchema.safeParse({ category: "code", status: "failed" }).success).toBe(true);
+  });
+
+  it("accepts optional needs_you attention and resolvesExternalId without requiring them", () => {
+    expect(actionInputSchema.parse(valid).attention).toBeUndefined();
+    expect(actionInputSchema.parse({ ...valid, status: "pending", attention: "needs_you", resolvesExternalId: "earlier-pending" })).toMatchObject({
+      attention: "needs_you", resolvesExternalId: "earlier-pending",
+    });
+    expect(actionInputSchema.safeParse({ ...valid, attention: "later" }).success).toBe(false);
   });
 
   it("keeps provenance and agent identity server-owned", () => {

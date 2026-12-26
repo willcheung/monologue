@@ -178,6 +178,11 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
         connectedByUser: { select: { name: true } },
         createdAt: true,
         feedEligibleAt: true,
+        expectedEveryHours: true,
+        expectedByHour: true,
+        graceMinutes: true,
+        watchTimeZone: true,
+        silencedAt: true,
         _count: { select: { actions: { where: visibleActions } } },
         actions: { where: visibleActions, select: { occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 1 },
         apiKeys: { where: { revokedAt: null }, select: { id: true }, take: 1 },
@@ -222,6 +227,11 @@ async function agentSummariesForWorkspaces(workspaceIds: string[], userId?: stri
       ? `Most likely to be changing things in ${systemsByAgent.get(agent.id)![0].name}.`
       : "Waiting for its first recorded action.",
     connectedToMonologue: agent.apiKeys.length > 0 || connectedBotIds.has(agent.id),
+    expectedEveryHours: agent.expectedEveryHours,
+    expectedByHour: agent.expectedByHour,
+    graceMinutes: agent.graceMinutes,
+    watchTimeZone: agent.watchTimeZone,
+    silencedAt: agent.silencedAt,
   })).sort((left, right) => {
     const leftTime = left.lastActive?.getTime() ?? 0;
     const rightTime = right.lastActive?.getTime() ?? 0;
@@ -241,6 +251,11 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
       grokBotIdentity: true,
       connectedByUser: { select: { name: true } },
       createdAt: true,
+      expectedEveryHours: true,
+      expectedByHour: true,
+      graceMinutes: true,
+      watchTimeZone: true,
+      silencedAt: true,
       apiKeys: { where: { revokedAt: null }, select: { id: true }, take: 1 },
     },
   });
@@ -274,6 +289,11 @@ export async function getAgentProfile(workspaceId: string, agentId: string) {
     actionsLastSevenDays,
     firstSeen: firstAction?.occurredAt ?? agent.createdAt,
     lastActive: recentActions[0]?.occurredAt ?? null,
+    expectedEveryHours: agent.expectedEveryHours,
+    expectedByHour: agent.expectedByHour,
+    graceMinutes: agent.graceMinutes,
+    watchTimeZone: agent.watchTimeZone,
+    silencedAt: agent.silencedAt,
     systems: systemGroups.map((item) => ({ name: item.system, count: item._count._all })).sort(byCount),
     categories: categoryGroups.map((item) => ({ name: item.category, count: item._count._all })).sort(byCount),
     commonActions: verbGroups.map((item) => ({ name: item.verb, count: item._count._all })).sort(byCount).slice(0, 6),

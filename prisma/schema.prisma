@@ -17,6 +17,11 @@ model Action {
   summary         String
   category        String
   status          String
+  attention       String?
+  triageState     String?
+  triagedAt       DateTime?
+  triagedById     String?
+  resolvedByActionId String?
   system          String
   objectType      String?
   objectName      String?
@@ -44,6 +49,7 @@ model Action {
   @@index([reportedByKeyId])
   @@index([category])
   @@index([status])
+  @@index([workspaceId, status, triageState])
   @@index([system])
   @@index([project])
 }
@@ -159,6 +165,11 @@ model Agent {
   billingLegacyAccess Boolean @default(false)
   connectedByUserId String?
   connectedByUser   User?     @relation("AgentConnector", fields: [connectedByUserId], references: [id], onDelete: SetNull)
+  expectedEveryHours Int?
+  expectedByHour    Int?
+  graceMinutes      Int       @default(60)
+  watchTimeZone     String?
+  silencedAt        DateTime?
   apiKeys           ApiKey[]
   actions           Action[]
   createdAt         DateTime  @default(now())
@@ -323,10 +334,11 @@ model WorkspaceInvitation {
 model WorkspaceReportSettings {
   workspaceId String @id
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  emailEnabled Boolean @default(false)
+  emailEnabled Boolean @default(true)
   slackEnabled Boolean @default(false)
   slackChannel String?
   hour Int @default(9)
-  timeZone String @default("America/Los_Angeles")
+  timeZone String @default("America/New_York")
+  lastSentAt DateTime?
   updatedAt DateTime @updatedAt
 }

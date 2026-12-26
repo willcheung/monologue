@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIES, SOURCES, STATUSES } from "./constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, SOURCES, STATUSES } from "./constants";
 import { currencyCode, isReceiptLink } from "./receipt";
 
 const optionalTrimmed = z.string().trim().min(1).max(500).optional();
@@ -11,6 +11,8 @@ export const actionInputSchema = z.object({
   summary: z.string().trim().min(1).max(1000),
   category: z.enum(CATEGORIES),
   status: z.enum(STATUSES),
+  attention: z.literal(ATTENTION_NEEDS_YOU).optional(),
+  resolvesExternalId: optionalTrimmed,
   system: z.string().trim().min(1).max(100),
   objectType: optionalTrimmed,
   objectName: optionalTrimmed,
@@ -25,6 +27,19 @@ export const actionInputSchema = z.object({
 }).strict();
 
 export type ActionInput = z.infer<typeof actionInputSchema>;
+
+function isRestDateBound(value: string) {
+  return !Number.isNaN(new Date(value).getTime());
+}
+
+export const actionListQuerySchema = z.object({
+  category: z.enum(CATEGORIES).optional(),
+  status: z.enum(STATUSES).optional(),
+  from: z.string().refine(isRestDateBound, "Use YYYY-MM-DD or an ISO timestamp with a timezone.").optional(),
+  to: z.string().refine(isRestDateBound, "Use YYYY-MM-DD or an ISO timestamp with a timezone.").optional(),
+});
+
+export type ActionListQuery = z.infer<typeof actionListQuerySchema>;
 
 export function attributeSelfReportedAction(input: ActionInput, agent: { id: string; name: string }): ActionInput {
   return { ...input, agentId: agent.id, agentName: agent.name, source: "self_reported" };
