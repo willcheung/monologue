@@ -43,6 +43,7 @@ export type MorningBrief = {
   waiting: MorningBriefItem[];
   hasntReported: MorningBriefSilence[];
   done: MorningBriefDoneGroup[];
+  doneItems: MorningBriefItem[];
   doneCount: number;
   reportedAmounts: { currency: string; total: number; label: string }[];
 };
@@ -76,17 +77,34 @@ function briefItem(row: {
   };
 }
 
+export function isOpenBriefItem(item: Pick<MorningBriefItem, "triageState">) {
+  return item.triageState !== "resolved" && item.triageState !== "dismissed";
+}
+
+export function isOvernightBriefItem(item: Pick<MorningBriefItem, "occurredAt">, since: string | Date) {
+  return new Date(item.occurredAt).getTime() >= new Date(since).getTime();
+}
+
+export function splitOpenBriefItems(items: MorningBriefItem[], since: string | Date) {
+  const open = items.filter(isOpenBriefItem);
+  return {
+    overnight: open.filter(item => isOvernightBriefItem(item, since)),
+    older: open.filter(item => !isOvernightBriefItem(item, since)),
+  };
+}
+
 export function groupMorningBrief(input: {
   since: Date;
   timeZone: string;
   openAndRecent: Array<Parameters<typeof briefItem>[0] & { triagedAt?: Date | null }>;
-  completed: Array<{ agentId: string | null; agentName: string; agent: { name: string; displayName: string | null } | null }>;
+  completed: Array<Parameters<typeof briefItem>[0]>;
   amounts: Array<{ value: number | null; currency: string | null }>;
 }): MorningBrief {
   const visible = input.openAndRecent.filter(row => isOpenItem(row) || (row.triageState && row.triagedAt && row.triagedAt >= input.since));
   const needsYou = visible.filter(row => row.status === "pending" && row.attention === "needs_you").map(briefItem);
   const failed = visible.filter(row => row.status === "failed").map(briefItem);
   const waiting = visible.filter(row => row.status === "pending" && row.attention !== "needs_you").map(briefItem);
+  const doneItems = input.completed.map(briefItem).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || a.id.localeCompare(b.id));
   const counts = new Map<string, MorningBriefDoneGroup>();
   for (const row of input.completed) {
     const named = withAgentName(row);
@@ -107,6 +125,7 @@ export function groupMorningBrief(input: {
     needsYou, failed, waiting,
     hasntReported: [],
     done: [...counts.values()].sort((a, b) => b.count - a.count || a.agentName.localeCompare(b.agentName)),
+    doneItems,
     doneCount: input.completed.length,
     reportedAmounts: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({
       currency, total, label: formatAmount(total, currency),
@@ -133,7 +152,8 @@ export async function loadMorningBrief(
     }),
     db.action.findMany({
       where: { AND: [access.where, { workspaceId, status: "completed", occurredAt: { gte: since } }] },
-      select: { agentId: true, agentName: true, agent: actionAgent },
+      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      select: briefSelect,
     }),
     db.action.findMany({
       where: { AND: [access.where, { workspaceId, occurredAt: { gte: since }, value: { not: null } }] },
@@ -192,10 +212,25 @@ export async function loadOverdueWatchedAgents(
 }
 
 export function morningBriefOpenCount(brief: MorningBrief) {
-  const open = (items: MorningBriefItem[]) => items.filter(item => item.triageState !== "resolved" && item.triageState !== "dismissed").length;
+  const open = (items: MorningBriefItem[]) => items.filter(isOpenBriefItem).length;
   return open(brief.needsYou) + open(brief.failed) + open(brief.waiting);
 }
 
+export function morningBriefOvernightOpenCount(brief: MorningBrief) {
+  return splitOpenBriefItems(brief.needsYou, brief.since).overnight.length
+    + splitOpenBriefItems(brief.failed, brief.since).overnight.length
+    + splitOpenBriefItems(brief.waiting, brief.since).overnight.length;
+}
+
+export function morningBriefOlderOpenCount(brief: MorningBrief) {
+  return splitOpenBriefItems(brief.needsYou, brief.since).older.length
+    + splitOpenBriefItems(brief.failed, brief.since).older.length
+    + splitOpenBriefItems(brief.waiting, brief.since).older.length;
+}
+
+// Quiet means no overnight completions, no open items (including older untriaged
+// backlog), and no silence alerts. Older backlog still sends so the email can
+// name it separately from overnight activity instead of looking like a quiet day.
 export function isQuietMorningBrief(brief: MorningBrief) {
   return brief.doneCount === 0 && morningBriefOpenCount(brief) === 0 && brief.hasntReported.length === 0;
 }

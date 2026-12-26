@@ -2,10 +2,9 @@ import { Header } from "@/components/header";
 import { WorkspaceReportSettings } from "@/components/workspace-report-settings";
 import { db } from "@/lib/db";
 import { requireWorkspacePage } from "@/lib/workspace-page";
+import { unsavedReportSettings } from "@/lib/workspace-reports";
 
 export const dynamic = "force-dynamic";
-
-const defaults = { emailEnabled: false, slackEnabled: false, slackChannel: null, hour: 9, timeZone: "America/Los_Angeles" };
 
 export default async function ReportSettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -21,7 +20,7 @@ export default async function ReportSettingsPage({ searchParams }: { searchParam
         <p>Get a morning brief of what your agents reported, including watched agents that haven&apos;t reported.</p>
       </section>
       <WorkspaceReportSettings
-        initial={stored ? { emailEnabled: stored.emailEnabled, slackEnabled: stored.slackEnabled, slackChannel: stored.slackChannel, hour: stored.hour, timeZone: stored.timeZone } : defaults}
+        initial={stored ? { emailEnabled: stored.emailEnabled, slackEnabled: stored.slackEnabled, slackChannel: stored.slackChannel, hour: stored.hour, timeZone: stored.timeZone } : unsavedReportSettings}
         workspaceId={context.workspace.id}
         owner={owner}
       />
