@@ -129,6 +129,7 @@ export function demoMorningBrief(): MorningBrief {
       message: silenceMessage(DEMO_SILENT_AGENT.agentName, new Date(DEMO_SILENT_AGENT.lastReportedAt), "UTC"),
     }],
     done: [...counts.values()].sort((a, b) => b.count - a.count || a.agentName.localeCompare(b.agentName)),
+    doneItems: completed.map(demoBriefItem),
     doneCount: completed.length,
     reportedAmounts: [],
   };

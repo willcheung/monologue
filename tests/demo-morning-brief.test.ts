@@ -15,6 +15,7 @@ describe("demo morning brief", () => {
     expect(brief.needsYou).toEqual([]);
     expect(brief.doneCount).toBe(completed.length);
     expect(brief.done.reduce((sum, group) => sum + group.count, 0)).toBe(completed.length);
+    expect(brief.doneItems.map(item => item.id)).toEqual(completed.map(action => action.id));
     expect(brief.hasntReported).toEqual([
       expect.objectContaining({
         agentId: "demo-nightly-backup",

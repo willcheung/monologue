@@ -126,7 +126,7 @@ function mapTriage(items: MorningBriefItem[], id: string, triageState: string | 
 }
 
 const EMPTY_BRIEF: MorningBrief = {
-  since: "", timeZone: "UTC", needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneCount: 0, reportedAmounts: [],
+  since: "", timeZone: "UTC", needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
 };
 
 export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId, queryString, demoMode = false, basePath = "/feed" }: {
