@@ -1,16 +1,37 @@
 import { z } from "zod";
+import {
+  ACTION_API_DOCS,
+  invalidActionError,
+  invalidActionQueryError,
+  invalidJsonActionError,
+  unauthorizedActionError,
+} from "./action-api-errors";
 import { ACTION_REPORT_EXAMPLE } from "./action-report-example";
-import { actionInputSchema } from "./action-schema";
+import { actionInputSchema, actionListQuerySchema } from "./action-schema";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE } from "./agent-scopes";
 import { CONNECTION_LIFETIME_SECONDS, CONNECTION_POLL_INTERVAL_SECONDS, connectionPollSchema, connectionRequestSchema } from "./connect-schema";
-import { CATEGORIES, SOURCES, STATUSES } from "./constants";
+import { ATTENTION_NEEDS_YOU, CATEGORIES, SOURCES, STATUSES, TRIAGE_STATES } from "./constants";
 import { PUBLIC_SITE_URL } from "./distribution-content";
 
 type JsonSchema = Record<string, unknown>;
 
 export const ACTION_LIST_QUERY_PARAMS = [
-  "agent", "category", "status", "system", "project", "from", "to", "search",
+  "agent", "category", "status", "open", "system", "project", "from", "to", "search",
 ] as const;
+
+function zodError(schema: z.ZodType, input: unknown) {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) throw new Error("Expected schema validation to fail for the OpenAPI error example.");
+  return parsed.error;
+}
+
+const invalidActionExample = invalidActionError(
+  zodError(actionInputSchema, { summary: "", category: "research", status: "attention" }),
+  { summary: "", category: "research", status: "attention" },
+);
+const invalidQueryExample = invalidActionQueryError(
+  zodError(actionListQuerySchema, { category: "research", status: "attention" }),
+);
 
 const actionInputDescriptions: Record<string, string> = {
   agentName: "Display name of the reporting agent. Required, 1–100 characters after trimming. Hosted keys may replace this with the connected agent identity.",
@@ -19,6 +40,8 @@ const actionInputDescriptions: Record<string, string> = {
   summary: "Human-readable description of what happened. Reports are self-reported and may be incomplete.",
   category: "Action category. Must be one of the supported category values.",
   status: "Outcome of the reported action or attempt.",
+  attention: "Optional flag. Use needs_you on a pending report to mark that the user needs to act. Stored only when status is pending.",
+  resolvesExternalId: "Optional externalId of an earlier open pending report from the same agent and system. A match marks that report resolved without changing the rest of the earlier row.",
   system: "External system where the action happened, such as GitHub or Email.",
   objectType: "Optional type of the changed object, such as pull_request or order.",
   objectName: "Optional name or identifier of the changed object.",
@@ -60,10 +83,23 @@ function withPropertyDescriptions(schema: JsonSchema, descriptions: Record<strin
   return { ...schema, properties };
 }
 
-function errorResponse(description: string, example: Record<string, unknown>) {
+function errorResponse(description: string, example: Record<string, unknown>, schema = "Error") {
   return {
     description,
-    content: { "application/json": { schema: { $ref: "#/components/schemas/Error" }, example } },
+    content: { "application/json": { schema: { $ref: `#/components/schemas/${schema}` }, example } },
+  };
+}
+
+function actionErrorResponse(description: string, schema: string, example: Record<string, unknown>, examples?: Record<string, { summary: string; value: Record<string, unknown> }>) {
+  return {
+    description,
+    content: {
+      "application/json": {
+        schema: { $ref: `#/components/schemas/${schema}` },
+        example,
+        ...(examples && { examples }),
+      },
+    },
   };
 }
 
@@ -79,6 +115,10 @@ const actionRecordSchema = {
     summary: { type: "string" },
     category: { type: "string", enum: [...CATEGORIES] },
     status: { type: "string", enum: [...STATUSES] },
+    attention: { type: ["string", "null"], enum: [ATTENTION_NEEDS_YOU, null], description: "needs_you when a pending report is waiting on the user; otherwise null." },
+    triageState: { type: ["string", "null"], enum: [...TRIAGE_STATES, null], description: "resolved or dismissed after triage; null while the report is still open." },
+    triagedAt: { type: ["string", "null"], format: "date-time", description: "When the report was resolved or dismissed." },
+    resolvedByActionId: { type: ["string", "null"], description: "Later action that resolved this pending report, when resolvesExternalId matched." },
     system: { type: "string" },
     objectType: { type: ["string", "null"] },
     objectName: { type: ["string", "null"] },
@@ -161,10 +201,20 @@ export function buildOpenApiDocument() {
                 },
               },
             },
-            "400": errorResponse("The body is not valid JSON or failed schema validation.", {
-              success: false, error: "Invalid action", issues: { summary: ["Too small: expected string to have >=1 characters"] },
-            }),
-            "401": errorResponse("The Authorization header is missing or the API key is invalid.", { success: false, error: "Unauthorized" }),
+            "400": actionErrorResponse(
+              "The body is not valid JSON or failed schema validation. Responses include a hint, docs URL, and when useful allowedValues or a minimal example.",
+              "ActionWriteError",
+              invalidActionExample,
+              {
+                invalidAction: { summary: "Invalid action fields", value: invalidActionExample },
+                invalidJson: { summary: "Body is not valid JSON", value: invalidJsonActionError() },
+              },
+            ),
+            "401": actionErrorResponse(
+              "The Authorization header is missing or the API key is invalid. The body includes a hint and docs URLs for MCP and API-key setup.",
+              "UnauthorizedError",
+              unauthorizedActionError(),
+            ),
             "403": errorResponse("The key does not include write permission.", { success: false, error: "This agent connection does not have permission" }),
           },
         },
@@ -172,17 +222,18 @@ export function buildOpenApiDocument() {
           tags: ["Actions"],
           operationId: "listActions",
           summary: "List actions",
-          description: `Return the authenticated workspace's actions, newest first. Requires ${ACTION_READ_SCOPE}. Optional filters are combined. Unknown category or status values are ignored. Date-only from/to bounds use inclusive UTC days.`,
+          description: `Return the authenticated workspace's actions, newest first. Requires ${ACTION_READ_SCOPE}. Optional filters are combined. Unknown category or status values, and unparseable from/to dates, return 400. Date-only from/to bounds use inclusive UTC days. open=true or open=1 returns unresolved failed or pending reports.`,
           security: [{ bearerAuth: [] }],
           parameters: [
             { name: "agent", in: "query", required: false, description: "Filter by agent display name.", schema: { type: "string" }, example: "Codex" },
-            { name: "category", in: "query", required: false, description: "Filter by action category.", schema: { type: "string", enum: [...CATEGORIES] }, example: "code" },
-            { name: "status", in: "query", required: false, description: "Filter by action status.", schema: { type: "string", enum: [...STATUSES] }, example: "completed" },
+            { name: "category", in: "query", required: false, description: "Filter by action category. Unknown values return 400 with allowedValues.", schema: { type: "string", enum: [...CATEGORIES] }, example: "code" },
+            { name: "status", in: "query", required: false, description: "Filter by action status. Unknown values return 400 with allowedValues.", schema: { type: "string", enum: [...STATUSES] }, example: "completed" },
+            { name: "open", in: "query", required: false, description: "When true or 1, return failed or pending reports that are still unresolved.", schema: { type: "string", enum: ["true", "1"] }, example: "true" },
             { name: "system", in: "query", required: false, description: "Filter by external system name.", schema: { type: "string" }, example: "GitHub" },
             { name: "project", in: "query", required: false, description: "Filter by project label.", schema: { type: "string" } },
             { name: "from", in: "query", required: false, description: "Inclusive start bound. Use a date-only UTC day or an ISO timestamp.", schema: { type: "string" }, example: "2026-10-02" },
             { name: "to", in: "query", required: false, description: "Inclusive end bound. A date-only value includes the full UTC day.", schema: { type: "string" }, example: "2026-10-02T23:59:59Z" },
-            { name: "search", in: "query", required: false, description: "Case-sensitive substring match across summary, object name, system, project, and agent name.", schema: { type: "string" }, example: "homepage" },
+            { name: "search", in: "query", required: false, description: "Case-insensitive ASCII substring match across summary, object name, system, project, and agent name.", schema: { type: "string" }, example: "homepage" },
           ],
           responses: {
             "200": {
@@ -204,7 +255,16 @@ export function buildOpenApiDocument() {
                 },
               },
             },
-            "401": errorResponse("The Authorization header is missing or the API key is invalid.", { success: false, error: "Unauthorized" }),
+            "400": actionErrorResponse(
+              "A category, status, from, or to query value is invalid. The body includes a hint, docs URL, and allowedValues for enum filters.",
+              "InvalidQueryError",
+              invalidQueryExample,
+            ),
+            "401": actionErrorResponse(
+              "The Authorization header is missing or the API key is invalid. The body includes a hint and docs URLs for MCP and API-key setup.",
+              "UnauthorizedError",
+              unauthorizedActionError(),
+            ),
             "403": errorResponse("The key does not include read permission.", { success: false, error: "This agent connection does not have permission" }),
           },
         },
@@ -360,6 +420,81 @@ export function buildOpenApiDocument() {
             apiKey: { type: "string", description: "Raw API key returned once at claim time." },
             keyId: { type: "string" },
             agentName: { type: "string" },
+          },
+        },
+        UnauthorizedError: {
+          type: "object",
+          required: ["success", "error", "hint", "docs"],
+          properties: {
+            success: { type: "boolean", const: false },
+            error: { type: "string" },
+            hint: { type: "string", description: "How to authenticate the next request. Does not include the submitted credential." },
+            docs: {
+              type: "object",
+              required: ["mcp", "apiKey"],
+              properties: {
+                mcp: { type: "string", format: "uri" },
+                apiKey: { type: "string", format: "uri" },
+              },
+            },
+          },
+        },
+        InvalidActionError: {
+          type: "object",
+          required: ["success", "error", "issues", "hint", "docs"],
+          properties: {
+            success: { type: "boolean", const: false },
+            error: { type: "string", const: "Invalid action" },
+            issues: { type: "object", additionalProperties: true },
+            hint: { type: "string" },
+            allowedValues: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                category: { type: "array", items: { type: "string", enum: [...CATEGORIES] } },
+                status: { type: "array", items: { type: "string", enum: [...STATUSES] } },
+                source: { type: "array", items: { type: "string", enum: [...SOURCES] } },
+                attention: { type: "array", items: { type: "string", const: ATTENTION_NEEDS_YOU } },
+              },
+            },
+            example: { $ref: "#/components/schemas/ActionInput" },
+            docs: { type: "string", const: ACTION_API_DOCS },
+          },
+        },
+        InvalidJsonError: {
+          type: "object",
+          required: ["success", "error", "hint", "example", "docs"],
+          properties: {
+            success: { type: "boolean", const: false },
+            error: { type: "string", const: "Request body must be valid JSON" },
+            hint: { type: "string" },
+            example: { $ref: "#/components/schemas/ActionInput" },
+            docs: { type: "string", const: ACTION_API_DOCS },
+          },
+        },
+        ActionWriteError: {
+          oneOf: [
+            { $ref: "#/components/schemas/InvalidActionError" },
+            { $ref: "#/components/schemas/InvalidJsonError" },
+          ],
+        },
+        InvalidQueryError: {
+          type: "object",
+          required: ["success", "error", "issues", "hint", "docs"],
+          properties: {
+            success: { type: "boolean", const: false },
+            error: { type: "string", const: "Invalid query" },
+            issues: { type: "object", additionalProperties: true },
+            hint: { type: "string" },
+            allowedValues: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                category: { type: "array", items: { type: "string", enum: [...CATEGORIES] } },
+                status: { type: "array", items: { type: "string", enum: [...STATUSES] } },
+              },
+            },
+            docs: { type: "string", const: ACTION_API_DOCS },
           },
         },
         Error: {
