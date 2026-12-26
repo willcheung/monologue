@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Download, Share2, X } from "lucide-react";
 import rough from "roughjs";
 import { agentColor } from "@/lib/agent-colors";
-import { SHARE_SITE_LABEL, SHARE_SETUP_URL, shareCardSnapshot, shareSummary, type ShareCardData } from "@/lib/share-card";
+import { SHARE_SITE_LABEL, shareCardSnapshot, shareSetupUrl, shareSummary, type ShareCardData } from "@/lib/share-card";
 import { drawActivityImage } from "@/lib/activity-share-image";
 import { fitShareText, recapShareSeries } from "@/lib/share-layout";
 export type { ShareCardData } from "@/lib/share-card";
@@ -333,7 +333,7 @@ export function StaticShareCard({ data: originalData, label = "Share" }: { data:
         <div className="activity-image-preview">
           {preview?.data === data ? <Image unoptimized src={preview.url} width={1200} height={630} alt={shareSummary(data)} /> : <p role="status">{previewError || "Preparing your image…"}</p>}
         </div>
-        <a className="share-brand-link" href={SHARE_SETUP_URL} target="_blank" rel="noreferrer">{SHARE_SITE_LABEL}</a>
+        <a className="share-brand-link" href={shareSetupUrl(data.kind)} target="_blank" rel="noreferrer">{SHARE_SITE_LABEL}</a>
         </div>
         <div className="share-dialog-footer">
         <div className="share-actions"><button type="button" disabled={busy || !imageReady} onClick={share}><Share2 size={16} />Share image</button><button type="button" disabled={busy || !imageReady} onClick={download}><Download size={16} />Save image</button></div>
