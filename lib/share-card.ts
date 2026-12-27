@@ -4,6 +4,10 @@ import type { ActivitySnapshot } from "./activity";
 export const SHARE_SITE_LABEL = "monologue.events";
 export const SHARE_SETUP_URL = `${PUBLIC_SITE_URL}/integrations`;
 
+export function shareSetupUrl(kind: ShareCardData["kind"]) {
+  return `${SHARE_SETUP_URL}?ref=share&utm_content=${kind}`;
+}
+
 type Count = { name: string; count: number; emoji?: string; key?: number };
 export type ShareCardData =
   | ({ kind: "activity" } & ActivitySnapshot)
@@ -43,5 +47,5 @@ export function shareSummary(data: ShareCardData) {
     : data.kind === "recap"
     ? `My AI crew reported ${data.totalChanges} completed actions from ${data.periodLabel}. ${data.activeAgents} agents were active.${data.activeAgents ? ` Most active: ${data.topAgent}.` : ""}`
     : `${data.agentName} has ${data.totalActions} recorded actions since ${data.activeSince}.`;
-  return `${summary} Start your own agent feed: ${SHARE_SETUP_URL}`;
+  return `${summary} Start your own agent feed: ${shareSetupUrl(data.kind)}`;
 }

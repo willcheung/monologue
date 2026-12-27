@@ -34,7 +34,7 @@ function BriefItem({ item, workspaceId, queryString }: { item: MorningBriefItem;
   }
 
   return <li className="morning-brief-item">
-    <div>
+    <div className="morning-brief-copy">
       <Link href={href} prefetch={false} scroll={false}>{item.summary}</Link>
       <p>{item.agentName}{item.reportedByUser?.name ? ` · ${item.reportedByUser.name}` : ""} · {item.system}</p>
       {isReceiptLink(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Open receipt</a>}
@@ -81,7 +81,7 @@ function SilenceGroup({ items, workspaceId }: { items: MorningBrief["hasntReport
     <h3>Hasn&apos;t reported</h3>
     <p>A missing report can be a false alarm if the agent ran without reporting.</p>
     <ul>{items.map(item => <li key={item.agentId} className="morning-brief-item">
-      <div>
+      <div className="morning-brief-copy">
         <Link href={feedHref(workspaceId, { agentId: item.agentId })}>{item.message}</Link>
       </div>
       <div className="morning-brief-actions">
