@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToReadableStream } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { DEMO_FEED_ACTIONS, demoAction } from "@/lib/demo-feed";
+import { DEMO_FEED_ACTIONS, demoAction, demoMorningBrief } from "@/lib/demo-feed";
 import { PUBLIC_SITE_URL } from "@/lib/distribution-content";
 import sitemap from "@/app/sitemap";
 import robots from "@/app/robots";
@@ -56,11 +56,22 @@ describe("Public sample feed", () => {
     expect(html).toContain("maxRetries = 1");
     expect(html).toContain("Tuesday · 10:00 AM");
     expect(html).toContain('href="/demo?action=demo-casey-push"');
+    expect(html).toContain('aria-label="Morning brief"');
+    expect(html).toContain("Nightly backup bot hasn&#x27;t reported");
+    expect(html).not.toMatch(/didn(?:'|&#x27;)t run/);
+    expect(html).toContain("Sent the signed contract to legal.");
+    expect(html).toContain("Deployed the billing retry fix.");
+    expect(html).toContain("Moved the vendor call off the standup.");
+    expect(html).toContain("Requested review on the empty-state pull request.");
+    expect(html).toContain("Held the studio for Friday&#x27;s demo.");
+    expect(html).toContain("Queued tomorrow&#x27;s design-partner follow-up.");
     const bannerAt = html.indexOf('class="demo-banner"');
+    const briefAt = html.indexOf('aria-label="Morning brief"');
     const feedAt = html.indexOf('aria-label="Agent actions"');
     const readbackAt = html.indexOf('id="demo-readback"');
     expect(bannerAt).toBeGreaterThan(-1);
-    expect(bannerAt).toBeLessThan(feedAt);
+    expect(bannerAt).toBeLessThan(briefAt);
+    expect(briefAt).toBeLessThan(feedAt);
     expect(feedAt).toBeLessThan(readbackAt);
     const readback = html.slice(readbackAt);
     expect(readback).toContain("Ask any connected agent what happened.");
@@ -110,6 +121,13 @@ describe("Public sample feed", () => {
     }
     expect(demoAction("demo-ivy-followup")?.status).toBe("pending");
     expect(demoAction("customer-row")).toBeUndefined();
+    const brief = demoMorningBrief();
+    expect(brief.failed).toHaveLength(3);
+    expect(brief.waiting).toHaveLength(3);
+    expect(brief.hasntReported).toHaveLength(1);
+    expect(brief.hasntReported[0]?.agentName).toBe("Nightly backup bot");
+    expect(brief.hasntReported[0]?.message).toMatch(/hasn't reported/);
+    expect(brief.hasntReported[0]?.message).not.toMatch(/didn't run/);
     for (const file of ["app/(marketing)/demo/page.tsx", "lib/demo-feed.ts", "lib/demo-readback.ts", "components/feed-readback.tsx"]) {
       const source = readFileSync(file, "utf8");
       expect(source).not.toMatch(/@\/lib\/(db|auth|workspace|actions|feed-page)/);
@@ -129,6 +147,9 @@ describe("Public sample feed", () => {
     const html = await markup(await MarketingPage());
     expect(html).toContain('href="/demo"');
     expect(html).toContain("See a demo feed");
+    expect(html).toContain("Track what your AI agents");
+    expect(html).toMatch(/agents <em class="rotating-action"[^>]*>did\.<\/em>/);
+    expect(html).not.toMatch(/agents <em class="rotating-action"[^>]*>sent\.<\/em>/);
     const steps = html.slice(html.indexOf('id="how-it-works"'));
     const startedAt = steps.indexOf("Get started");
     const readbackAt = steps.indexOf('id="home-readback"');
