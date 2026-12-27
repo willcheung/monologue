@@ -1,0 +1,283 @@
+.shell {
+  width: min(920px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 56px 0 96px;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.banner p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.intro h1 {
+  margin: 0;
+  font-family: var(--font-display), serif;
+  font-size: clamp(42px, 6vw, 62px);
+  line-height: 0.98;
+  letter-spacing: -2px;
+  font-weight: 600;
+}
+
+.intro p {
+  max-width: 680px;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.note {
+  margin: 14px 0 0;
+  color: #66635d;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.section {
+  margin-top: 48px;
+}
+
+.section h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display), serif;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.section > p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.boardHead,
+.row {
+  display: grid;
+  grid-template-columns: 28px 44px minmax(0, 1fr) auto;
+  gap: 12px 14px;
+  align-items: center;
+}
+
+.board > .row {
+  list-style: none;
+}
+
+.boardHead {
+  padding: 10px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.headMetrics {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 168px;
+}
+
+.row {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rank {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.logoMark,
+.letterMark {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+  background: #f1efe8;
+  overflow: hidden;
+}
+
+.logoMark img {
+  width: auto;
+  height: auto;
+  max-width: 28px;
+  max-height: 28px;
+  object-fit: contain;
+}
+
+.letterMark {
+  font-family: var(--font-display), serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.copy {
+  min-width: 0;
+}
+
+.copy strong {
+  display: block;
+  font-size: 16px;
+}
+
+.copy span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.barTrack {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #efece4;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 168px;
+}
+
+.sharePill,
+.donePill,
+.failPill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sharePill {
+  background: #e8f3ec;
+  color: #3f5b45;
+}
+
+.donePill {
+  background: #eef3f8;
+  color: #35506a;
+}
+
+.failPill {
+  min-height: 28px;
+  background: #fbe9e7;
+  color: #a34d47;
+  font-size: 11px;
+}
+
+.sharePill small,
+.donePill small {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 48px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.cta h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display), serif;
+  font-size: 28px;
+}
+
+.cta p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.ctaCopy {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .shell {
+    width: min(100% - 28px, 920px);
+    padding: 36px 0 72px;
+  }
+
+  .banner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .boardHead {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: 22px 39px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .metrics {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .intro h1 {
+    letter-spacing: -1.4px;
+  }
+}

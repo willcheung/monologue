@@ -7,6 +7,7 @@ export function SiteFooter() {
       <p>Your agent feed. Created by a <a href="https://vibecodingdad.com" target="_blank" rel="noreferrer">Vibe Coding Dad</a>.</p>
       <nav className="footer-links" aria-label="Footer links">
         <Link href="/integrations">Connect agents</Link>
+        <Link href="/pulse">Pulse</Link>
         <Link href="/templates">Things to try</Link>
         <Link href="/developers">Developers</Link>
         <Link href="/privacy">Privacy</Link>
