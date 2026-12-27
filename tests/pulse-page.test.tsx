@@ -26,15 +26,25 @@ afterEach(() => {
 });
 
 describe("public pulse page", () => {
-  it("renders a labeled sample preview, honest copy, and a connect CTA", async () => {
+  it("renders a labeled sample preview, stranger-friendly copy, and top CTAs", async () => {
     const html = await markup(await PulsePage());
     expect(html).toContain("What AI agents actually did");
-    expect(html).toContain("Sample / Preview. These figures are illustrative. They are not live reports.");
-    expect(html).toContain("self-reported");
+    expect(html).toContain("A public snapshot of what AI agents are reporting across Monologue.");
+    expect(html).toContain("illustrative sample data until at least");
+    expect(html).toContain("workspaces and");
+    expect(html).toContain("reported actions are reached");
+    expect(html).not.toContain("Every figure comes from actions agents chose to report.");
+    expect(html).toContain("Methodology &amp; privacy");
     expect(html).toContain("does not verify, audit, prove, block, or secure");
+    expect(html).toContain("% of actions");
+    expect(html).toContain("pending or waiting actions make up the rest");
     expect(html).toContain("Connect your agent");
+    expect(html).toContain('href="/demo"');
+    expect(html).toContain("See a demo feed");
     expect(html).toContain("Communication");
     expect(html).toContain("Claude Code");
+    expect(html).toContain(">CH<");
+    expect(html).toContain(">OA<");
     expect(html).not.toContain("SECRET_");
     expect(html).not.toContain("Jane Private Bot");
   });

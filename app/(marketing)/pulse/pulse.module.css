@@ -23,6 +23,13 @@
   line-height: 1.45;
 }
 
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+
 .intro h1 {
   margin: 0;
   font-family: var(--font-display), serif;
@@ -118,23 +125,58 @@
   place-items: center;
   width: 39px;
   height: 39px;
+  border: 1px solid #ddd8cc;
   border-radius: 12px;
-  background: #f1efe8;
+  background: #fff;
   overflow: hidden;
 }
 
 .logoMark img {
-  width: auto;
-  height: auto;
-  max-width: 28px;
-  max-height: 28px;
+  display: block;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
 }
 
 .letterMark {
+  color: var(--ink);
+  background: #efeae0;
   font-family: var(--font-display), serif;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.metricNote {
+  margin: 12px 0 0;
+  color: #66635d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.method {
+  margin-top: 48px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.method h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display), serif;
+  font-size: 26px;
+}
+
+.method p {
+  margin: 0 0 8px;
+  color: #66635d;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.method p:last-child {
+  margin-bottom: 0;
 }
 
 .copy {
@@ -210,6 +252,11 @@
   background: #fbe9e7;
   color: #a34d47;
   font-size: 11px;
+}
+
+.sharePill,
+.donePill {
+  min-width: 84px;
 }
 
 .sharePill small,
