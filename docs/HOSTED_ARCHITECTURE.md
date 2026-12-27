@@ -78,6 +78,7 @@ Route groups organize code without appearing in public URLs. The application rou
 /integrations/[slug] public platform-specific setup guide
 /templates           public starter prompts for existing agents
 /sitemap.xml         public-page discovery only
+/openapi.json        OpenAPI 3.1 specification for public agent REST endpoints
 /llms.txt            short agent discovery index
 /llms-full.txt       complete developer and agent reference
 /robots.txt          crawl rules for public pages
@@ -104,7 +105,7 @@ Route groups organize code without appearing in public URLs. The application rou
 /api/connect/*        request, approve, and claim an automatic agent connection
 /mcp                 OAuth MCP reporting and private timeline reading
 /oauth/*             MCP registration, consent, token exchange and revocation
-/.well-known/*       MCP OAuth discovery
+/.well-known/*       MCP OAuth discovery and MCP discovery metadata
 ```
 
 ## Runtime modes
