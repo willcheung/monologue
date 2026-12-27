@@ -50,6 +50,31 @@ describe("signup landing attribution", () => {
     expect(landing("https://monologue.events/", "https://mobile.twitter.com/someone/status/1")).toMatchObject({ source: "x", referrerHost: "mobile.twitter.com" });
   });
 
+  it("records in-product share cards as share and keeps the card kind on campaign", () => {
+    expect(landing("https://www.monologue.events/integrations?ref=share&utm_content=activity", "https://x.com/someone/status/1")).toEqual({
+      source: "share",
+      medium: "referral",
+      campaign: "activity",
+      referrerHost: "x.com",
+    });
+    expect(landing("https://www.monologue.events/integrations?utm_source=Share&utm_content=recap")).toEqual({
+      source: "share",
+      medium: null,
+      campaign: "recap",
+      referrerHost: null,
+    });
+    expect(landing("https://www.monologue.events/integrations?ref=share&utm_content=profile&utm_campaign=launch")).toMatchObject({
+      source: "share",
+      campaign: "launch",
+    });
+    expect(landing("https://www.monologue.events/?utm_source=reddit&ref=share&utm_content=activity")).toMatchObject({
+      source: "reddit",
+      campaign: null,
+    });
+    const touch = landing("https://www.monologue.events/integrations?ref=share&utm_content=profile");
+    expect(attributionFromCookieHeader(`${SIGNUP_ATTRIBUTION_COOKIE}=${encodeSignupTouch(touch)}`)).toEqual(touch);
+  });
+
   it("keeps only the referrer host for an untagged external visit", () => {
     const touch = landing("https://monologue.events/sign-in", "https://news.example.com/user/private?token=secret");
     expect(touch).toEqual({ source: "news.example.com", medium: "referral", campaign: null, referrerHost: "news.example.com" });

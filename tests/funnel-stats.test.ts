@@ -83,6 +83,26 @@ describe("funnel metric logic", () => {
     expect(report.metrics.bySource.workspacesFirstReport).toEqual([{ source: "unknown", last7Days: 1, previous7Days: 1, allTime: 3 }]);
   });
 
+  it("counts in-product share signups as their own source", () => {
+    const report = computeFunnel(input({
+      users: [
+        { id: "share-new", createdAt: at(-hour), source: "share" },
+        { id: "direct", createdAt: at(-2 * hour), source: "direct" },
+      ],
+      workspaces: [{ id: "personal-share", personalOwnerId: "share-new" }],
+      apiKeys: [{ workspaceId: "personal-share", createdAt: at(-hour) }],
+      actions: [{ workspaceId: "personal-share", reportedByUserId: null, createdAt: at(-hour) }],
+    }), now, { source: "sqlite", description: "fixture" });
+
+    expect(report.metrics.bySource.signups).toEqual([
+      { source: "direct", last7Days: 1, previous7Days: 0, allTime: 1 },
+      { source: "share", last7Days: 1, previous7Days: 0, allTime: 1 },
+    ]);
+    expect(report.metrics.bySource.workspacesConnected).toEqual([{ source: "share", last7Days: 1, previous7Days: 0, allTime: 1 }]);
+    expect(report.metrics.bySource.workspacesFirstReport).toEqual([{ source: "share", last7Days: 1, previous7Days: 0, allTime: 1 }]);
+    expect(report.metrics.bySource.definition).toContain("ref=share and utm_source=share are share");
+  });
+
   it("splits signup, connection, and first report by first-touch source", () => {
     const report = computeFunnel(input({
       users: [
