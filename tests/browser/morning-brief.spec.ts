@@ -43,6 +43,49 @@ test("the morning brief groups open items, clears them, and undoes triage", asyn
   await expect(page.locator(".timeline-event").filter({ hasText: "Failed to send the launch note." })).toBeVisible();
 });
 
+async function expectActionLabelOnOneLine(button: import("@playwright/test").Locator) {
+  await expect(button).toBeVisible();
+  const layout = await button.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const lineTops = new Set([...range.getClientRects()].map(rect => Math.round(rect.top)));
+    const box = element.getBoundingClientRect();
+    return { lines: lineTops.size, width: box.width, height: box.height, whiteSpace: getComputedStyle(element).whiteSpace };
+  });
+  expect(layout.whiteSpace).toBe("nowrap");
+  expect(layout.lines).toBe(1);
+  expect(layout.width).toBeGreaterThan(layout.height);
+}
+
+test("resolved morning brief actions keep Undo on one line beside long summaries", async ({ page, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Brief undo layout " + testInfo.project.name);
+  const summary = "Failed to send the launch note to every customer on the waitlist after the payment provider timed out twice.";
+  const created = await page.request.post("/api/actions", {
+    headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email", externalId: "brief-undo-layout" },
+  });
+  expect(created.status()).toBe(201);
+
+  await page.goto("/feed?workspaceId=" + workspaceId);
+  const brief = page.getByRole("region", { name: "Morning brief" });
+  const failed = brief.locator(".morning-brief-item").filter({ hasText: summary });
+  await expect(failed.getByRole("button", { name: "Resolve" })).toBeVisible();
+
+  for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectActionLabelOnOneLine(failed.getByRole("button", { name: "Resolve" }));
+    await expectActionLabelOnOneLine(failed.getByRole("button", { name: "Dismiss" }));
+  }
+
+  await failed.getByRole("button", { name: "Resolve" }).click();
+  await expect(failed.getByText("resolved")).toBeVisible();
+  const undo = failed.getByRole("button", { name: "Undo" });
+  for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectActionLabelOnOneLine(undo);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test("the morning brief lists watched agents that haven't reported and can pause the watch", async ({ page, baseURL }, testInfo) => {
   const agentName = "Silence watch " + testInfo.project.name;
   const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
