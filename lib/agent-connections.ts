@@ -3,9 +3,10 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { requireWorkspaceAccess, workspaceAccess } from "./workspace-access";
 import { ACTION_WRITE_SCOPE, prepareWorkspaceApiKey } from "./api-keys";
+import { CONNECTION_LIFETIME_SECONDS, CONNECTION_POLL_INTERVAL_SECONDS } from "./connect-schema";
 
-const CONNECTION_LIFETIME_MS = 10 * 60 * 1000;
-export const CONNECTION_POLL_INTERVAL_SECONDS = 2;
+const CONNECTION_LIFETIME_MS = CONNECTION_LIFETIME_SECONDS * 1000;
+export { CONNECTION_LIFETIME_SECONDS, CONNECTION_POLL_INTERVAL_SECONDS };
 
 function hashSecret(secret: string) {
   return createHash("sha256").update(secret).digest("hex");

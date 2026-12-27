@@ -23,11 +23,11 @@
 .morning-brief-group { margin-top: 16px; }
 .morning-brief-group h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .morning-brief-group ul { list-style: none; margin: 0; padding: 0; }
-.morning-brief-item { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.morning-brief-item > div { min-width: 0; }
+.morning-brief-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.morning-brief-copy { min-width: 0; flex: 1 1 auto; }
 .morning-brief-item a { text-decoration: underline; text-underline-offset: 3px; }
-.morning-brief-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
-.morning-brief-actions button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
+.morning-brief-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.morning-brief-actions button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
 .morning-brief-done li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .morning-brief-amounts { margin: 12px 0 10px; font-size: 13px; color: var(--muted); }
 .agent-schedule { margin: 28px 0; padding: 22px 0; border-top: 1px solid var(--line); }

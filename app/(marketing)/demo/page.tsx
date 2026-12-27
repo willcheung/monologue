@@ -4,7 +4,8 @@ import { ActionDetail } from "@/components/action-detail";
 import { FeedReadback } from "@/components/feed-readback";
 import { FeedTimeline } from "@/components/feed-timeline";
 import { Header } from "@/components/header";
-import { DEMO_FEED_ACTIONS, demoAction } from "@/lib/demo-feed";
+import { MorningBrief } from "@/components/morning-brief";
+import { DEMO_FEED_ACTIONS, demoAction, demoMorningBrief } from "@/lib/demo-feed";
 import { demoFeedReadback } from "@/lib/demo-readback";
 import { isCloudMode } from "@/lib/runtime";
 
@@ -50,6 +51,7 @@ export default async function DemoPage({ searchParams }: { searchParams: SearchP
         <span role="status">{`${DEMO_FEED_ACTIONS.length} actions`}</span>
         <span>Sample feed</span>
       </div>
+      <MorningBrief brief={demoMorningBrief()} workspaceId="sample" queryString="" demoMode basePath="/demo" />
       <FeedTimeline actions={[...DEMO_FEED_ACTIONS]} queryString="" basePath="/demo" />
       <FeedReadback id="demo-readback" lead={readback.lead} question={readback.question} answer={readback.answer} note="Answered from the reports above." />
     </main>
