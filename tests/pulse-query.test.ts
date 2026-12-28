@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { PULSE_MIN_ACTIONS, PULSE_MIN_WORKSPACES } from "@/lib/pulse";
 import { migrateFixture } from "./helpers/migrate-fixture";
 
 const fixture = vi.hoisted(() => ({ db: undefined as unknown as PrismaClient }));
@@ -62,47 +61,30 @@ async function seedWorkspace(index: number, platform: string, category: string, 
 }
 
 describe("pulse query boundary", () => {
-  it("returns sample data for a cold-start database and never reads private action fields", async () => {
-    await seedWorkspace(0, PRIVATE.customPlatform, "communication", "completed", 3);
+  it("returns an empty snapshot when the database has no actions", async () => {
     const snapshot = await loadPulseSnapshot(fixture.db);
-    expect(snapshot.source).toBe("sample");
+    expect(snapshot).toMatchObject({ source: "empty", totalActions: 0, categories: [], platforms: [] });
+  });
+
+  it("publishes live aggregates from the first reported actions without leaking private fields", async () => {
+    await seedWorkspace(0, PRIVATE.customPlatform, "communication", "completed", 3);
+    await seedWorkspace(1, "Codex", "code", "failed", 2);
+    const facts = await loadPulseFacts(fixture.db);
+    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBe(5);
+    const snapshot = await loadPulseSnapshot(fixture.db);
+    expect(snapshot.source).toBe("live");
+    expect(snapshot.totalActions).toBe(5);
+    expect(snapshot.categories.map(row => row.id).sort()).toEqual(["code", "communication"]);
     const payload = JSON.stringify(snapshot);
     for (const value of Object.values(PRIVATE)) expect(payload).not.toContain(value);
-    expect(PULSE_ACTION_GROUP_BY).not.toEqual(expect.arrayContaining(["summary", "url", "objectName", "agentName"]));
+    expect(snapshot.platforms.some(row => row.id === "other")).toBe(true);
+    expect(snapshot.platforms.some(row => row.id === "codex")).toBe(true);
+    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId"]);
     expect(Object.keys(PULSE_AGENT_SELECT).sort()).toEqual(["id", "platform"]);
   });
 
-  it("publishes live aggregates after the threshold without leaking private fields or custom names", async () => {
-    const platforms = ["Claude Code", "Codex", "Grok Bot", "Muse", PRIVATE.customPlatform];
-    const categories = ["communication", "code", "task", "calendar", "file"];
-    await fixture.db.action.createMany({
-      data: Array.from({ length: 18 }, (_, actionIndex) => ({
-        id: `pulse-agent-0-extra-${actionIndex}`,
-        workspaceId: "pulse-ws-0",
-        agentId: "pulse-agent-0",
-        agentName: PRIVATE.agentName,
-        verb: "Sent",
-        summary: PRIVATE.summary,
-        category: "communication",
-        status: "completed",
-        system: "Email",
-        objectName: PRIVATE.objectName,
-        url: PRIVATE.url,
-      })),
-    });
-    for (let index = 1; index < PULSE_MIN_WORKSPACES; index += 1) {
-      await seedWorkspace(index, platforms[index % platforms.length], categories[index % categories.length], index % 7 === 0 ? "failed" : "completed", 21);
-    }
-    const facts = await loadPulseFacts(fixture.db);
-    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBeGreaterThanOrEqual(PULSE_MIN_ACTIONS);
-    const snapshot = await loadPulseSnapshot(fixture.db);
-    expect(snapshot.source).toBe("live");
-    expect(snapshot.categories.length).toBeGreaterThan(0);
-    const payload = JSON.stringify(snapshot);
-    for (const value of [PRIVATE.summary, PRIVATE.url, PRIVATE.objectName, PRIVATE.agentName, PRIVATE.workspaceName, PRIVATE.email, PRIVATE.customPlatform]) {
-      expect(payload).not.toContain(value);
-    }
-    expect(snapshot.platforms.some(row => row.id === "other")).toBe(true);
-    expect(snapshot.platforms.every(row => ["grok-bot", "claude-code", "codex", "cursor", "chatgpt", "muse", "openclaw", "hermes", "instinct", "other"].includes(row.id))).toBe(true);
+  it("returns an empty snapshot when the query fails", async () => {
+    const broken = { action: { groupBy: async () => { throw new Error("db down"); } }, agent: { findMany: async () => [] } };
+    expect(await loadPulseSnapshot(broken as unknown as PrismaClient)).toMatchObject({ source: "empty", totalActions: 0 });
   });
 });

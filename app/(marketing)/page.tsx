@@ -10,8 +10,11 @@ import { RotatingActionHeadline } from "@/components/rotating-action-headline";
 import { AgentConnectControl } from "@/components/agent-connect-control";
 import { ApiKeyAside } from "@/components/api-key-aside";
 import { FeedReadback } from "@/components/feed-readback";
+import { PulsePreview } from "@/components/pulse-preview";
 import { DEMO_FEED_ACTIONS } from "@/lib/demo-feed";
 import { demoFeedReadback } from "@/lib/demo-readback";
+import { emptyPulseSnapshot } from "@/lib/pulse";
+import { getPulseSnapshot } from "@/lib/pulse-query";
 import { getSetupContext } from "@/lib/setup-context";
 import { isCloudMode } from "@/lib/runtime";
 import { auth } from "@/lib/auth";
@@ -37,6 +40,7 @@ export default async function MarketingPage() {
   const cloud = isCloudMode();
   if (cloud && (await auth.api.getSession({ headers: await headers(), query: { disableRefresh: true } }))?.user) redirect("/feed");
   const setup = await getSetupContext();
+  const pulse = await getPulseSnapshot().catch(() => emptyPulseSnapshot());
   const startHref = cloud ? "/sign-in" : "/feed";
   return <>
     <Header />
@@ -80,6 +84,7 @@ export default async function MarketingPage() {
           </div>
         </div>
       </section>
+      <PulsePreview snapshot={pulse} />
       <section className="signal-section">
         <span className="kicker">One simple rule</span>
         <h2>A record of what changed.</h2>

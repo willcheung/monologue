@@ -10,6 +10,7 @@ import robots from "@/app/robots";
 const touched = vi.hoisted(() => ({ session: vi.fn(), workspace: vi.fn(), database: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw new Error(`redirect:${url}`); },
   notFound: () => { throw new Error("not-found"); },
@@ -147,6 +148,8 @@ describe("Public sample feed", () => {
     const html = await markup(await MarketingPage());
     expect(html).toContain('href="/demo"');
     expect(html).toContain("See a demo feed");
+    expect(html).not.toContain("Live on Monologue");
+    expect(html).not.toContain("Sample / Preview");
     expect(html).toContain("Track what your AI agents");
     expect(html).toMatch(/agents <em class="rotating-action"[^>]*>did\.<\/em>/);
     expect(html).not.toMatch(/agents <em class="rotating-action"[^>]*>sent\.<\/em>/);
@@ -166,6 +169,5 @@ describe("Public sample feed", () => {
     expect(readback).not.toContain("maxRetries");
     expect(readback).not.toContain("9:30");
     expect(touched.session).not.toHaveBeenCalled();
-    expect(touched.database).not.toHaveBeenCalled();
   });
 });

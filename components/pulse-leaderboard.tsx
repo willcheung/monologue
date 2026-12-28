@@ -52,7 +52,7 @@ export function PulseLeaderboard({
             <div className={styles.metrics}>
               <span className={styles.sharePill}>{formatPercent(row.sharePercent)}<small>% of actions</small></span>
               <span className={styles.donePill}>{formatPercent(row.completedPercent)}<small>completed</small></span>
-              {row.failedPercent > 0 ? <span className={styles.failPill}>{formatPercent(row.failedPercent)} failed</span> : null}
+              <span className={styles.failPill}>{formatPercent(row.failedPercent)} failed</span>
             </div>
           </li>
         ))}

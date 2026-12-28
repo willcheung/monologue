@@ -1,15 +1,16 @@
 import { renderToReadableStream } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { samplePulseSnapshot } from "@/lib/pulse";
+import { emptyPulseSnapshot, pulseSnapshotFromFacts, type PulseSnapshot } from "@/lib/pulse";
 import { PUBLIC_SITE_URL } from "@/lib/distribution-content";
 import sitemap from "@/app/sitemap";
 import robots from "@/app/robots";
 
+const snapshot = vi.hoisted(() => ({ current: { source: "empty", totalActions: 0, categories: [], platforms: [] } as PulseSnapshot }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
-vi.mock("@/lib/pulse-query", () => ({ getPulseSnapshot: async () => samplePulseSnapshot() }));
+vi.mock("@/lib/pulse-query", () => ({ getPulseSnapshot: async () => snapshot.current }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
 import PulsePage, { metadata } from "@/app/(marketing)/pulse/page";
@@ -22,31 +23,44 @@ async function markup(node: ReactNode) {
 }
 
 afterEach(() => {
+  snapshot.current = emptyPulseSnapshot();
   vi.unstubAllEnvs();
 });
 
 describe("public pulse page", () => {
-  it("renders a labeled sample preview, stranger-friendly copy, and top CTAs", async () => {
+  it("renders live anonymized totals when reported actions exist", async () => {
+    snapshot.current = pulseSnapshotFromFacts([
+      { category: "communication", status: "completed", platform: "Claude Code", count: 8 },
+      { category: "code", status: "failed", platform: "Codex", count: 2 },
+      { category: "calendar", status: "pending", platform: "Jane Custom Platform", count: 1 },
+    ]);
     const html = await markup(await PulsePage());
     expect(html).toContain("What AI agents actually did");
     expect(html).toContain("A public snapshot of what AI agents are reporting across Monologue.");
-    expect(html).toContain("illustrative sample data until at least");
-    expect(html).toContain("workspaces and");
-    expect(html).toContain("reported actions are reached");
-    expect(html).not.toContain("Every figure comes from actions agents chose to report.");
+    expect(html).toContain("11");
+    expect(html).toContain("reported actions");
+    expect(html).toContain("Share of live reported actions");
+    expect(html).not.toContain("Sample / Preview");
+    expect(html).not.toContain("illustrative sample data");
     expect(html).toContain("Methodology &amp; privacy");
     expect(html).toContain("does not verify, audit, prove, block, or secure");
     expect(html).toContain("% of actions");
-    expect(html).toContain("pending or waiting actions make up the rest");
+    expect(html).toContain("failed");
     expect(html).toContain("Connect your agent");
     expect(html).toContain('href="/demo"');
-    expect(html).toContain("See a demo feed");
     expect(html).toContain("Communication");
-    expect(html).toContain("Claude Code");
-    expect(html).toContain(">CH<");
-    expect(html).toContain(">OA<");
+    expect(html).toContain("Other agents");
+    expect(html).not.toContain("Jane Custom Platform");
     expect(html).not.toContain("SECRET_");
-    expect(html).not.toContain("Jane Private Bot");
+  });
+
+  it("shows an empty state instead of sample numbers when there are no actions", async () => {
+    const html = await markup(await PulsePage());
+    expect(html).toContain("No reported actions yet");
+    expect(html).toContain("never fills the gap with sample numbers");
+    expect(html).not.toContain("Sample / Preview");
+    expect(html).not.toContain("24%");
+    expect(html).toContain("Methodology &amp; privacy");
   });
 
   it("sends cloud visitors to sign-in from the connect CTA", async () => {

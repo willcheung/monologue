@@ -30,6 +30,34 @@
   margin-top: 22px;
 }
 
+.totalCount {
+  margin: 16px 0 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.empty {
+  margin-top: 40px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.empty h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display), serif;
+  font-size: 28px;
+}
+
+.empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
 .intro h1 {
   margin: 0;
   font-family: var(--font-display), serif;
@@ -214,11 +242,11 @@
 }
 
 .metrics {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: 108px 100px 96px;
+  justify-content: end;
   gap: 8px;
-  min-width: 168px;
+  min-width: 320px;
 }
 
 .sharePill,
@@ -320,7 +348,8 @@
 
   .metrics {
     grid-column: 2 / -1;
-    justify-content: flex-start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
     min-width: 0;
   }
 
