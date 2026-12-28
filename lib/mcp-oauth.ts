@@ -7,6 +7,7 @@ import { registeredRedirectMatches } from "./mcp-redirect-uri";
 import { loadClientMetadata } from "./mcp-client-metadata";
 import { credentialMembershipValid, workspaceAccess } from "./workspace-access";
 import { ACTION_READ_SCOPE, ACTION_WRITE_SCOPE, DEFAULT_AGENT_SCOPES, prepareWorkspaceApiKey } from "./api-keys";
+import { resolveRegisteredAgent } from "./agent-identity";
 
 export const MCP_SCOPE = ACTION_WRITE_SCOPE;
 export const MCP_DEFAULT_SCOPES = DEFAULT_AGENT_SCOPES;
@@ -154,8 +155,8 @@ export async function createOAuthConnectionApproval(input: unknown, workspaceId:
     const recent = await tx.apiKey.count({ where: { workspaceId, prefix: "OAuth connection", createdAt: { gt: new Date(Date.now() - HOUR) } } });
     if (recent >= 20) throw new OAuthError("temporarily_unavailable", "Please try connecting later", 429);
     // Names are not verified brands. A member owns their agent identity.
-    const agent = await tx.agent.findFirst({ where: { workspaceId, name: client.name, connectedByUserId: userId, grokBotIdentity: null, deletedAt: null }, orderBy: { createdAt: "asc" } }) ??
-      await tx.agent.create({ data: { workspaceId, name: client.name, connectedByUserId: userId } });
+    // Reconnects reuse the previously registered workspace agent instead of splitting history.
+    const agent = await resolveRegisteredAgent(tx, { workspaceId, name: client.name, connectedByUserId: userId });
     const prepared = prepareWorkspaceApiKey(workspaceId, client.name, { agentId: agent.id, createdByUserId: userId, scopes: params.scope });
     // No REST key leaves the service. This existing row provides shared revocation/attribution.
     const key = await tx.apiKey.create({ data: { ...prepared.data, prefix: "OAuth connection" } });

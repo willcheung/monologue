@@ -342,6 +342,32 @@ describe("Grok Bot profile attribution", () => {
     expect(actions.find(action => action.workspaceId === otherWorkspace)).toMatchObject({ reportedByUserId: "u2", agent: { name: "Foreign Bot" } });
     expect(new Set(actions.map(action => action.agentId)).size).toBe(3);
   });
+
+  it("reuses each Grok Bot profile by name when a shared grant rotates onto new conversation IDs", async () => {
+    const original = await connectedCursor();
+    const ceo = reportActionOutputSchema.parse((await report(original, "grok-ceo-before", trace("1".repeat(64)), "Monologue CEO")).structuredContent);
+    const dude = reportActionOutputSchema.parse((await report(original, "grok-dude-before", trace("2".repeat(64)), "Dude")).structuredContent);
+    const ceoAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: ceo.id } })).agentId;
+    const dudeAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: dude.id } })).agentId;
+    expect(ceoAgentId).toBeTruthy();
+    expect(dudeAgentId).not.toBe(ceoAgentId);
+
+    const reconnect = await connectedCursor();
+    const ceoAgain = reportActionOutputSchema.parse((await report(reconnect, "grok-ceo-after", trace("3".repeat(64)), "  monologue ceo ")).structuredContent);
+    const dudeAgain = reportActionOutputSchema.parse((await report(reconnect, "grok-dude-after", trace("4".repeat(64)), undefined, { grokBotName: "Dude" })).structuredContent);
+    const research = reportActionOutputSchema.parse((await report(reconnect, "grok-research-new", trace("5".repeat(64)), "Research Desk")).structuredContent);
+    const rows = await fixture.db.action.findMany({ where: { id: { in: [ceoAgain.id, dudeAgain.id, research.id] } } });
+    expect(rows.find(row => row.id === ceoAgain.id)?.agentId).toBe(ceoAgentId);
+    expect(rows.find(row => row.id === dudeAgain.id)?.agentId).toBe(dudeAgentId);
+    expect(rows.find(row => row.id === research.id)?.agentId).not.toBe(ceoAgentId);
+    expect(rows.find(row => row.id === research.id)?.agentId).not.toBe(dudeAgentId);
+    expect(await fixture.db.action.count({ where: { agentId: ceoAgentId! } })).toBe(2);
+    expect(await fixture.db.agent.count({ where: { workspaceId: sharedWorkspace, name: "Research Desk", deletedAt: null } })).toBe(1);
+
+    const foreign = await connectedCursor(otherWorkspace, "u2");
+    const foreignCeo = reportActionOutputSchema.parse((await report(foreign, "grok-ceo-foreign", trace("6".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: foreignCeo.id } })).agentId).not.toBe(ceoAgentId);
+  });
 });
 
 describe("MCP OAuth and reporting", () => {
@@ -455,9 +481,12 @@ describe("MCP OAuth and reporting", () => {
     expect(duplicate.result.structuredContent).toEqual({ ...first.result.structuredContent, duplicate: true });
     const row = await fixture.db.action.findUniqueOrThrow({ where: { id: first.result.structuredContent.id } });
     expect(row).toMatchObject({ workspaceId: "w1", source: "self_reported", agentName: "Test MCP agent" });
-    const reconnected = await grant(), reconnectedTokens = await exchangeOAuthToken(reconnected.form);
+    const reconnected = await grant("w1", "u1", "none", "actions:write", "  test mcp agent ");
+    const reconnectedTokens = await exchangeOAuthToken(reconnected.form);
     const reconnectedContext = await authenticateMcpRequest(bearer(reconnectedTokens.access_token));
     expect(reconnectedContext?.agent.id).toBe(row.agentId);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ agentId: row.agentId });
+    expect(await fixture.db.agent.count({ where: { workspaceId: "w1", connectedByUserId: "u1", grokBotIdentity: null, deletedAt: null, name: { in: ["Test MCP agent", "test mcp agent"] } } })).toBe(1);
     const other = await grant("w2", "u2"), otherTokens = await exchangeOAuthToken(other.form);
     const second = await (await rpc(otherTokens.access_token, "tools/call", { name: "report_action", arguments: action })).json();
     expect(second.result.structuredContent.id).not.toBe(row.id);
@@ -467,6 +496,16 @@ describe("MCP OAuth and reporting", () => {
     expect((await rpc(tokens.access_token, "tools/list")).status).toBe(401);
     const refresh = new URLSearchParams({ grant_type: "refresh_token", client_id: g.client.client_id, resource: mcpResource(), refresh_token: tokens.refresh_token });
     await expect(exchangeOAuthToken(refresh)).rejects.toMatchObject({ code: "invalid_grant" });
+  });
+
+  it("creates a new MCP agent for a genuinely new client name", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { name: "New MCP agent", ownerId: "u1" } });
+    const first = await grant(workspace.id, "u1", "none", "actions:write", "Claude Code");
+    const second = await grant(workspace.id, "u1", "none", "actions:write", "Research Desk");
+    const firstContext = await authenticateMcpRequest(bearer((await exchangeOAuthToken(first.form)).access_token));
+    const secondContext = await authenticateMcpRequest(bearer((await exchangeOAuthToken(second.form)).access_token));
+    expect(firstContext?.agent.id).toBeTruthy();
+    expect(secondContext?.agent.id).not.toBe(firstContext?.agent.id);
   });
 
   it("handles RFC7009 revocation, origin rejection, and malformed form parameters", async () => {

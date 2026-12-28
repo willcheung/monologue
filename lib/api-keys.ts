@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import type { Prisma } from "@prisma/client";
 import { credentialMembershipValid, requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
+import { resolveRegisteredAgent } from "./agent-identity";
 import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
 
 import { DEFAULT_AGENT_SCOPES, LEGACY_AGENT_SCOPES } from "./agent-scopes";
@@ -55,13 +56,8 @@ export function prepareWorkspaceApiKey(workspaceId: string, name: string, option
 export async function createWorkspaceAgentApiKey(workspaceId: string, name: string, createdByUserId: string) {
   return db.$transaction(async (transaction) => {
     await requireWorkspaceAccess(transaction, workspaceId, createdByUserId);
-    const normalizedName = name.trim() || "My agent";
-    const existing = await transaction.agent.findFirst({
-      where: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId, grokBotIdentity: null, deletedAt: null },
-      orderBy: { createdAt: "asc" },
-    });
-    const agent = existing ?? await transaction.agent.create({
-      data: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId },
+    const agent = await resolveRegisteredAgent(transaction, {
+      workspaceId, name, connectedByUserId: createdByUserId,
     });
     const prepared = prepareWorkspaceApiKey(workspaceId, agent.name, {
       agentId: agent.id,

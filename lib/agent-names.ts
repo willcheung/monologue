@@ -2,6 +2,19 @@ export function agentDisplayName(agent: { name: string; displayName: string | nu
   return agent.displayName?.trim() || agent.name;
 }
 
+export function normalizeAgentName(name: string) {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
+}
+
+export function agentNamesMatch(left: string, right: string) {
+  return normalizeAgentName(left) === normalizeAgentName(right);
+}
+
+export function platformsCompatible(existing: string | null | undefined, requested?: string | null) {
+  if (!existing || !requested) return true;
+  return normalizeAgentName(existing) === normalizeAgentName(requested);
+}
+
 // Private controls may show a teammate's name. Break any remaining ties in
 // stable ID order so the weekly ranking never determines an agent's label.
 export function privateAgentLabels(agents: { id: string; name: string; person?: string | null }[]) {

@@ -252,6 +252,38 @@ describe("shared workspaces", () => {
     expect((await createAction({ ...report, agentId: a.agentId! }, workspace.id, a.keyId)).duplicate).toBe(true);
     expect((await authenticateApiRequest(bearer(memberKey.key)))!.workspaceId).toBe(workspace.id);
   });
+  it("reuses a previously registered agent on reconnect and keeps workspace isolation", async () => {
+    const workspace = await createSharedWorkspace("owner", "Reconnect identity");
+    const first = await createWorkspaceAgentApiKey(workspace.id, "Monologue CEO", "owner");
+    const firstCredential = (await authenticateApiRequest(bearer(first.key)))!;
+    const reported = await createAction({ ...report, agentId: firstCredential.agentId!, externalId: "reconnect-history" }, workspace.id, firstCredential.keyId);
+    const again = await createWorkspaceAgentApiKey(workspace.id, "  monologue ceo ", "owner");
+    const againCredential = (await authenticateApiRequest(bearer(again.key)))!;
+    expect(againCredential.agentId).toBe(firstCredential.agentId);
+    expect(await fixture.db.action.findUnique({ where: { id: reported.action.id } })).toMatchObject({ agentId: firstCredential.agentId });
+    expect(await fixture.db.agent.count({ where: { workspaceId: workspace.id, connectedByUserId: "owner", deletedAt: null } })).toBe(1);
+
+    const pending = await createAgentConnection({ agentName: "Monologue CEO", platform: "Codex", skillVersion: "1.2.12" });
+    await approveAgentConnection(pending.connection.id, pending.approvalCode, workspace.id, "owner", DEFAULT_AGENT_SCOPES);
+    const claim = await claimAgentConnection(pending.connection.id, pending.deviceCode);
+    expect(claim.status).toBe("connected");
+    if (claim.status !== "connected") throw new Error("Expected an approved connection");
+    expect((await authenticateApiRequest(bearer(claim.key)))!.agentId).toBe(firstCredential.agentId);
+
+    const created = await createWorkspaceAgentApiKey(workspace.id, "Research Desk", "owner");
+    expect((await authenticateApiRequest(bearer(created.key)))!.agentId).not.toBe(firstCredential.agentId);
+
+    const foreignWorkspace = await createSharedWorkspace("member", "Foreign reconnect identity");
+    const foreign = await createWorkspaceAgentApiKey(foreignWorkspace.id, "Monologue CEO", "member");
+    expect((await authenticateApiRequest(bearer(foreign.key)))!.agentId).not.toBe(firstCredential.agentId);
+
+    const concurrent = await Promise.all([
+      createWorkspaceAgentApiKey(workspace.id, "Concurrent Desk", "owner"),
+      createWorkspaceAgentApiKey(workspace.id, "concurrent desk", "owner"),
+    ]);
+    const concurrentIds = await Promise.all(concurrent.map(async key => (await authenticateApiRequest(bearer(key.key)))!.agentId));
+    expect(new Set(concurrentIds).size).toBe(1);
+  });
   it("revokes removed members' keys and pending claims without deleting history", async () => {
     const workspace = await createSharedWorkspace("owner", "Removal test");
     await fixture.db.workspaceMember.create({ data: { workspaceId: workspace.id, userId: "member" } });

@@ -5,6 +5,7 @@ import { db } from "./db";
 import { listWorkspaces } from "./workspace-service";
 
 import { agentDisplayName } from "./agent-names";
+import { findDeletedRegisteredAgent, findRegisteredAgent, lockWorkspaceAgentWrites } from "./agent-identity";
 import { knownChange, timelineFields } from "./timeline";
 import { isCloudMode, LOCAL_WORKSPACE_ID } from "./runtime";
 import { requireWorkspaceAccess, WorkspaceError } from "./workspace-access";
@@ -87,7 +88,7 @@ export async function ensureReportingAgent({
   agentName: string;
   keyId?: string | null;
   createdByUserId?: string | null;
-}, database: Pick<Prisma.TransactionClient, "agent" | "apiKey"> = db) {
+}, database: Pick<Prisma.TransactionClient, "agent" | "apiKey" | "workspace"> = db) {
   if (agentId) {
     const existing = await database.agent.findFirst({ where: { id: agentId, workspaceId, deletedAt: null } });
     if (!existing) throw new WorkspaceError("This agent was deleted.", 410);
@@ -95,12 +96,10 @@ export async function ensureReportingAgent({
   }
 
   const normalizedName = agentName.trim() || "My agent";
-  const identity = { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null, grokBotIdentity: null };
-  const existing = await database.agent.findFirst({
-    where: { ...identity, deletedAt: null },
-    orderBy: { createdAt: "asc" },
-  });
-  if (!existing && !keyId && await database.agent.findFirst({ where: { ...identity, deletedAt: { not: null } }, select: { id: true } })) {
+  const lookup = { workspaceId, name: normalizedName, connectedByUserId: createdByUserId ?? null, grokBot: false };
+  await lockWorkspaceAgentWrites(database, workspaceId);
+  const existing = await findRegisteredAgent(database, lookup);
+  if (!existing && !keyId && await findDeletedRegisteredAgent(database, lookup)) {
     throw new WorkspaceError("This agent was deleted.", 410);
   }
   const agent = existing ?? await database.agent.create({ data: { workspaceId, name: normalizedName, connectedByUserId: createdByUserId } });
