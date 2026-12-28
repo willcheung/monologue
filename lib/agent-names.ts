@@ -10,8 +10,13 @@ export function agentNamesMatch(left: string, right: string) {
   return normalizeAgentName(left) === normalizeAgentName(right);
 }
 
-export function platformsCompatible(existing: string | null | undefined, requested?: string | null) {
-  if (!existing || !requested) return true;
+export function platformsCompatible(
+  existing: string | null | undefined,
+  requested?: string | null,
+  unspecified: "any" | "none" = "any",
+) {
+  if (!requested) return unspecified === "any" || !existing;
+  if (!existing) return true;
   return normalizeAgentName(existing) === normalizeAgentName(requested);
 }
 

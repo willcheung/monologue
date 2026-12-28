@@ -368,6 +368,49 @@ describe("Grok Bot profile attribution", () => {
     const foreignCeo = reportActionOutputSchema.parse((await report(foreign, "grok-ceo-foreign", trace("6".repeat(64)), "Monologue CEO")).structuredContent);
     expect((await fixture.db.action.findUniqueOrThrow({ where: { id: foreignCeo.id } })).agentId).not.toBe(ceoAgentId);
   });
+
+  it("keeps an older active grant on the same Bot after reconnect and does not merge same-named Bots", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { id: "grok-old-grant-fixture", name: "Old grant fixture", ownerId: "u1" } });
+    const original = await connectedCursor(workspace.id);
+    const ceo = reportActionOutputSchema.parse((await report(original, "old-grant-ceo", trace("7".repeat(64)), "Monologue CEO")).structuredContent);
+    const assistantA = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-a", trace("8".repeat(64)), "Assistant")).structuredContent);
+    const assistantB = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-b", trace("9".repeat(64)), "Assistant")).structuredContent);
+    const ceoAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: ceo.id } })).agentId!;
+    const assistantAId = (await fixture.db.action.findUniqueOrThrow({ where: { id: assistantA.id } })).agentId!;
+    const assistantBId = (await fixture.db.action.findUniqueOrThrow({ where: { id: assistantB.id } })).agentId!;
+    expect(new Set([ceoAgentId, assistantAId, assistantBId]).size).toBe(3);
+
+    const reconnect = await connectedCursor(workspace.id);
+    const ceoReconnect = reportActionOutputSchema.parse((await report(reconnect, "old-grant-ceo-reconnect", trace("0".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: ceoReconnect.id } })).agentId).toBe(ceoAgentId);
+
+    const ceoOldGrant = reportActionOutputSchema.parse((await report(original, "old-grant-ceo-again", trace("7".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: ceoOldGrant.id } })).agentId).toBe(ceoAgentId);
+    expect(await fixture.db.agent.count({ where: { workspaceId: workspace.id, name: "Monologue CEO", deletedAt: null } })).toBe(1);
+
+    const assistantAAgain = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-a-again", trace("8".repeat(64)), "Assistant")).structuredContent);
+    const assistantBAgain = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-b-again", trace("9".repeat(64)), "Assistant")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: assistantAAgain.id } })).agentId).toBe(assistantAId);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: assistantBAgain.id } })).agentId).toBe(assistantBId);
+    expect(await fixture.db.agent.count({ where: { workspaceId: workspace.id, name: "Assistant", deletedAt: null } })).toBe(2);
+  });
+
+  it("does not revive a soft-deleted Grok Bot after the same or a rotated digest", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { id: "grok-deleted-reconnect-fixture", name: "Deleted reconnect fixture", ownerId: "u1" } });
+    const original = await connectedCursor(workspace.id);
+    const first = reportActionOutputSchema.parse((await report(original, "deleted-reconnect-before", trace("ab".repeat(32)), "Deleted Desk")).structuredContent);
+    const agentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: first.id } })).agentId!;
+    await deleteAgent(workspace.id, agentId, "u1");
+    expect(await report(original, "deleted-reconnect-same-digest", trace("ab".repeat(32)), "Deleted Desk")).toMatchObject({ isError: true });
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: agentId } })).toMatchObject({ deletedAt: expect.any(Date) });
+
+    const reconnect = await connectedCursor(workspace.id);
+    const rotated = reportActionOutputSchema.parse((await report(reconnect, "deleted-reconnect-rotated", trace("cd".repeat(32)), "Deleted Desk")).structuredContent);
+    const rotatedAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: rotated.id } })).agentId!;
+    expect(rotatedAgentId).not.toBe(agentId);
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: agentId } })).toMatchObject({ deletedAt: expect.any(Date) });
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: rotatedAgentId } })).toMatchObject({ deletedAt: null, name: "Deleted Desk" });
+  });
 });
 
 describe("MCP OAuth and reporting", () => {

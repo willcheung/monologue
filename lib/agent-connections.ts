@@ -94,6 +94,7 @@ export async function claimAgentConnection(id: string, deviceCode: string) {
       connectedByUserId: connection.approvedByUserId,
       platform: connection.platform,
       skillVersion: connection.skillVersion,
+      unspecifiedPlatform: "none",
     });
     const prepared = prepareWorkspaceApiKey(connection.workspaceId, connection.agentName, {
       agentId: agent.id,

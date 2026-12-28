@@ -7,6 +7,7 @@ type AgentLookup = {
   connectedByUserId: string | null;
   platform?: string | null;
   grokBot?: boolean;
+  unspecifiedPlatform?: "any" | "none";
 };
 
 export async function lockWorkspaceAgentWrites(
@@ -21,7 +22,7 @@ export async function lockWorkspaceAgentWrites(
 
 export async function findRegisteredAgent(
   database: Pick<Prisma.TransactionClient, "agent">,
-  { workspaceId, name, connectedByUserId, platform, grokBot = false }: AgentLookup,
+  { workspaceId, name, connectedByUserId, platform, grokBot = false, unspecifiedPlatform = "any" }: AgentLookup,
 ) {
   const candidates = await database.agent.findMany({
     where: {
@@ -32,12 +33,12 @@ export async function findRegisteredAgent(
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return candidates.find(agent => agentNamesMatch(agent.name, name) && platformsCompatible(agent.platform, platform)) ?? null;
+  return candidates.find(agent => agentNamesMatch(agent.name, name) && platformsCompatible(agent.platform, platform, unspecifiedPlatform)) ?? null;
 }
 
 export async function findDeletedRegisteredAgent(
   database: Pick<Prisma.TransactionClient, "agent">,
-  { workspaceId, name, connectedByUserId, platform, grokBot = false }: AgentLookup,
+  { workspaceId, name, connectedByUserId, platform, grokBot = false, unspecifiedPlatform = "any" }: AgentLookup,
 ) {
   const candidates = await database.agent.findMany({
     where: {
@@ -49,7 +50,7 @@ export async function findDeletedRegisteredAgent(
     select: { id: true, name: true, platform: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return candidates.find(agent => agentNamesMatch(agent.name, name) && platformsCompatible(agent.platform, platform)) ?? null;
+  return candidates.find(agent => agentNamesMatch(agent.name, name) && platformsCompatible(agent.platform, platform, unspecifiedPlatform)) ?? null;
 }
 
 export async function resolveRegisteredAgent(
@@ -60,18 +61,20 @@ export async function resolveRegisteredAgent(
     connectedByUserId,
     platform,
     skillVersion,
+    unspecifiedPlatform = "any",
   }: {
     workspaceId: string;
     name: string;
     connectedByUserId: string | null;
     platform?: string | null;
     skillVersion?: string | null;
+    unspecifiedPlatform?: "any" | "none";
   },
 ) {
   const trimmedName = name.trim() || "My agent";
   await lockWorkspaceAgentWrites(database, workspaceId);
   const existing = await findRegisteredAgent(database, {
-    workspaceId, name: trimmedName, connectedByUserId, platform, grokBot: false,
+    workspaceId, name: trimmedName, connectedByUserId, platform, grokBot: false, unspecifiedPlatform,
   });
   if (existing) {
     if (platform || skillVersion) {

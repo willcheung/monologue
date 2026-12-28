@@ -284,6 +284,42 @@ describe("shared workspaces", () => {
     const concurrentIds = await Promise.all(concurrent.map(async key => (await authenticateApiRequest(bearer(key.key)))!.agentId));
     expect(new Set(concurrentIds).size).toBe(1);
   });
+  it("keeps platform mismatches separate and does not revive deleted agents", async () => {
+    const workspace = await createSharedWorkspace("owner", "Platform identity");
+    const codex = await createAgentConnection({ agentName: "Assistant", platform: "Codex", skillVersion: "1.2.12" });
+    await approveAgentConnection(codex.connection.id, codex.approvalCode, workspace.id, "owner", DEFAULT_AGENT_SCOPES);
+    const codexClaim = await claimAgentConnection(codex.connection.id, codex.deviceCode);
+    if (codexClaim.status !== "connected") throw new Error("Expected an approved connection");
+    const codexAgentId = (await authenticateApiRequest(bearer(codexClaim.key)))!.agentId!;
+
+    const claude = await createAgentConnection({ agentName: "Assistant", platform: "Claude Code", skillVersion: "1.2.12" });
+    await approveAgentConnection(claude.connection.id, claude.approvalCode, workspace.id, "owner", DEFAULT_AGENT_SCOPES);
+    const claudeClaim = await claimAgentConnection(claude.connection.id, claude.deviceCode);
+    if (claudeClaim.status !== "connected") throw new Error("Expected an approved connection");
+    expect((await authenticateApiRequest(bearer(claudeClaim.key)))!.agentId).not.toBe(codexAgentId);
+
+    const unnamed = await createAgentConnection({ agentName: "Assistant" });
+    await approveAgentConnection(unnamed.connection.id, unnamed.approvalCode, workspace.id, "owner", DEFAULT_AGENT_SCOPES);
+    const unnamedClaim = await claimAgentConnection(unnamed.connection.id, unnamed.deviceCode);
+    if (unnamedClaim.status !== "connected") throw new Error("Expected an approved connection");
+    const unnamedAgentId = (await authenticateApiRequest(bearer(unnamedClaim.key)))!.agentId!;
+    expect(unnamedAgentId).not.toBe(codexAgentId);
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: unnamedAgentId } })).toMatchObject({ platform: null, name: "Assistant" });
+
+    const unnamedAgain = await createAgentConnection({ agentName: "assistant" });
+    await approveAgentConnection(unnamedAgain.connection.id, unnamedAgain.approvalCode, workspace.id, "owner", DEFAULT_AGENT_SCOPES);
+    const unnamedAgainClaim = await claimAgentConnection(unnamedAgain.connection.id, unnamedAgain.deviceCode);
+    if (unnamedAgainClaim.status !== "connected") throw new Error("Expected an approved connection");
+    expect((await authenticateApiRequest(bearer(unnamedAgainClaim.key)))!.agentId).toBe(unnamedAgentId);
+
+    const live = await createWorkspaceAgentApiKey(workspace.id, "Deleted helper", "owner");
+    const liveAgentId = (await authenticateApiRequest(bearer(live.key)))!.agentId!;
+    await fixture.db.agent.update({ where: { id: liveAgentId }, data: { deletedAt: new Date() } });
+    const revived = await createWorkspaceAgentApiKey(workspace.id, "Deleted helper", "owner");
+    const revivedAgentId = (await authenticateApiRequest(bearer(revived.key)))!.agentId!;
+    expect(revivedAgentId).not.toBe(liveAgentId);
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: liveAgentId } })).toMatchObject({ deletedAt: expect.any(Date) });
+  });
   it("revokes removed members' keys and pending claims without deleting history", async () => {
     const workspace = await createSharedWorkspace("owner", "Removal test");
     await fixture.db.workspaceMember.create({ data: { workspaceId: workspace.id, userId: "member" } });

@@ -10,21 +10,40 @@ import { WorkspaceError } from "./workspace-access";
 import { type authenticateMcpRequest, withMcpWriteTransaction } from "./mcp-oauth";
 
 export const grokBotNameSchema = z.string().trim().min(1).max(100);
+export const GROK_BOT_IDENTITY_METADATA_KEY = "monologueGrokBotIdentity";
 
 type Connection = NonNullable<Awaited<ReturnType<typeof authenticateMcpRequest>>>;
 type GrokBotDatabase = Pick<Prisma.TransactionClient, "agent" | "action" | "workspace">;
+type GrokBotProfile = { id: string; name: string; workspaceId: string; deletedAt: Date | null };
 
 function isUniqueConflict(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-function reuseGrokBotProfile(
-  profile: { id: string; name: string; workspaceId: string; deletedAt: Date | null },
-  workspaceId: string,
-) {
+function recordedDigest(metadata: Prisma.JsonValue | null | undefined) {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const value = metadata[GROK_BOT_IDENTITY_METADATA_KEY];
+  return typeof value === "string" ? value : null;
+}
+
+function reuseGrokBotProfile(profile: GrokBotProfile, workspaceId: string) {
   if (profile.workspaceId !== workspaceId) return null;
   if (profile.deletedAt) throw new WorkspaceError("This agent was deleted.", 410);
   return { id: profile.id, name: profile.name, deletedAt: profile.deletedAt };
+}
+
+async function findAgentByRecordedDigest(
+  tx: GrokBotDatabase,
+  workspaceId: string,
+  connectedByUserId: string,
+  identity: string,
+) {
+  const rows = await tx.action.findMany({
+    where: { workspaceId, agent: { connectedByUserId, grokBotIdentity: { not: null } } },
+    select: { metadata: true, agent: { select: { id: true, name: true, workspaceId: true, deletedAt: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.find(row => recordedDigest(row.metadata) === identity)?.agent ?? null;
 }
 
 async function resolveGrokBotProfile(
@@ -54,6 +73,15 @@ async function resolveGrokBotProfile(
     if (reused) return reused;
   }
 
+  const recorded = await findAgentByRecordedDigest(tx, workspaceId, connectedByUserId, identity);
+  if (recorded) {
+    // A rotated digest stays attached to the live profile. Soft-deleted rows stay deleted.
+    if (!recorded.deletedAt) {
+      const reused = reuseGrokBotProfile(recorded, workspaceId);
+      if (reused) return reused;
+    }
+  }
+
   await lockWorkspaceAgentWrites(tx, workspaceId);
 
   const lockedIdentity = await tx.agent.findUnique({
@@ -62,6 +90,12 @@ async function resolveGrokBotProfile(
   });
   if (lockedIdentity) {
     const reused = reuseGrokBotProfile(lockedIdentity, workspaceId);
+    if (reused) return reused;
+  }
+
+  const lockedRecorded = await findAgentByRecordedDigest(tx, workspaceId, connectedByUserId, identity);
+  if (lockedRecorded && !lockedRecorded.deletedAt) {
+    const reused = reuseGrokBotProfile(lockedRecorded, workspaceId);
     if (reused) return reused;
   }
 
@@ -79,24 +113,7 @@ async function resolveGrokBotProfile(
         select: { id: true },
       });
       if (reportedOnGrant) continue;
-      try {
-        return await tx.agent.update({
-          where: { id: candidate.id },
-          data: { grokBotIdentity: identity, platform: "Grok Bot", connectedByUserId },
-          select: { id: true, name: true, deletedAt: true },
-        });
-      } catch (error) {
-        if (!isUniqueConflict(error)) throw error;
-        const raced = await tx.agent.findUnique({
-          where: { grokBotIdentity: identity },
-          select: { id: true, name: true, workspaceId: true, deletedAt: true },
-        });
-        if (raced) {
-          const reused = reuseGrokBotProfile(raced, workspaceId);
-          if (reused) return reused;
-        }
-        throw error;
-      }
+      return { id: candidate.id, name: candidate.name, deletedAt: candidate.deletedAt };
     }
   }
 
@@ -159,7 +176,11 @@ export async function reportMcpAction(
     });
     if (profile.deletedAt) throw new WorkspaceError("This agent was deleted.", 410);
     const reportingAgent = { id: profile.id, name: reportedName ?? profile.name };
-    const report = await createAction(attributeSelfReportedAction(input, reportingAgent), workspaceId, keyId, tx);
+    const stampedInput = {
+      ...input,
+      metadata: { ...(input.metadata ?? {}), [GROK_BOT_IDENTITY_METADATA_KEY]: identity },
+    };
+    const report = await createAction(attributeSelfReportedAction(stampedInput, reportingAgent), workspaceId, keyId, tx);
     // Only a newly reported rename supersedes a local display name. Retries can carry old names.
     if (!report.duplicate && reportingAgent.name !== profile.name) {
       await tx.agent.update({
