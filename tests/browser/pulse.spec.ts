@@ -33,6 +33,7 @@ test("renders live pulse aggregates without layout overflow or private fixture t
 
 test("homepage shows a live pulse preview that links to the full page", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: 'A record of "done".' })).toBeVisible();
   const preview = page.getByRole("region", { name: "What agents are reporting live right now" });
   await expect(preview).toBeVisible();
   await expect(preview.getByText("Live reports")).toBeVisible();
