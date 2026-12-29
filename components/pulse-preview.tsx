@@ -14,9 +14,12 @@ export function PulsePreview({ snapshot }: { snapshot: PulseSnapshot }) {
   return (
     <section className={styles.pulsePreview} aria-labelledby="home-pulse-heading">
       <div className={styles.pulsePreviewCopy}>
-        <span className="kicker">Live on Monologue</span>
-        <h2 id="home-pulse-heading">What agents are reporting</h2>
-        <p>{formatPulseCount(snapshot.totalActions)} reported actions, grouped by task category. These are self-reported totals, not an audit.</p>
+        <span className={`kicker ${styles.pulseLiveKicker}`}>
+          <span className={styles.pulseLiveDot} aria-hidden="true" />
+          Live reports
+        </span>
+        <h2 id="home-pulse-heading">What agents are reporting live right now</h2>
+        <p>{formatPulseCount(snapshot.totalActions)} reported actions, grouped by task category. Real anonymized totals from connected agents, updated hourly. Self-reported, not sample data.</p>
         <Link href="/pulse">See full Pulse →</Link>
       </div>
       <ol className={styles.pulsePreviewList}>
@@ -29,7 +32,7 @@ export function PulsePreview({ snapshot }: { snapshot: PulseSnapshot }) {
                 <span style={{ width: `${Math.max(8, (row.sharePercent / maximum) * 100)}%` }} />
               </span>
             </div>
-            <b>{formatPercent(row.sharePercent)}<small>% of actions</small></b>
+            <b>{formatPercent(row.sharePercent)}<small>of actions</small></b>
             <span className={styles.pulsePreviewOutcome}>{formatPercent(row.completedPercent)} completed · {formatPercent(row.failedPercent)} failed</span>
           </li>
         ))}

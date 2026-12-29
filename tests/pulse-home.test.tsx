@@ -41,8 +41,10 @@ describe("homepage pulse preview", () => {
       { category: "task", status: "completed", platform: "OpenClaw", count: 2 },
     ]);
     const html = await markup(await MarketingPage());
-    expect(html).toContain("Live on Monologue");
-    expect(html).toContain("What agents are reporting");
+    expect(html).toContain("Live reports");
+    expect(html).toContain("What agents are reporting live right now");
+    expect(html).toContain("Real anonymized totals from connected agents, updated hourly");
+    expect(html).toContain("not sample data");
     expect(html).toContain("25");
     expect(html).toContain("reported actions");
     expect(html).toContain('href="/pulse"');
@@ -53,12 +55,14 @@ describe("homepage pulse preview", () => {
     expect(html).toContain("File");
     expect(html).not.toContain(">Task<");
     expect(html).not.toContain("Sample / Preview");
+    expect(html).not.toContain("% of actions");
   });
 
   it("omits the preview strip when there is no live pulse data", async () => {
     snapshot.current = emptyPulseSnapshot();
     const html = await markup(await MarketingPage());
-    expect(html).not.toContain("Live on Monologue");
+    expect(html).not.toContain("Live reports");
+    expect(html).not.toContain("What agents are reporting live right now");
     expect(html).not.toContain("See full Pulse");
     expect(html).toContain("See a demo feed");
   });

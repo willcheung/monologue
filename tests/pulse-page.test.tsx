@@ -36,7 +36,8 @@ describe("public pulse page", () => {
     ]);
     const html = await markup(await PulsePage());
     expect(html).toContain("What AI agents actually did");
-    expect(html).toContain("A public snapshot of what AI agents are reporting across Monologue.");
+    expect(html).toContain("Live reports");
+    expect(html).toContain("What agents are reporting live right now. Real anonymized totals from connected agents, updated hourly.");
     expect(html).toContain("11");
     expect(html).toContain("reported actions");
     expect(html).toContain("Share of live reported actions");
@@ -44,7 +45,9 @@ describe("public pulse page", () => {
     expect(html).not.toContain("illustrative sample data");
     expect(html).toContain("Methodology &amp; privacy");
     expect(html).toContain("does not verify, audit, prove, block, or secure");
-    expect(html).toContain("% of actions");
+    expect(html).toContain("Share of actions");
+    expect(html).toContain("of actions");
+    expect(html).not.toContain("% of actions");
     expect(html).toContain("failed");
     expect(html).toContain("Connect your agent");
     expect(html).toContain('href="/demo"');
@@ -58,6 +61,9 @@ describe("public pulse page", () => {
     const html = await markup(await PulsePage());
     expect(html).toContain("No reported actions yet");
     expect(html).toContain("never fills the gap with sample numbers");
+    expect(html).toContain("Public pulse");
+    expect(html).not.toContain("Live reports");
+    expect(html).not.toContain("What agents are reporting live right now");
     expect(html).not.toContain("Sample / Preview");
     expect(html).not.toContain("24%");
     expect(html).toContain("Methodology &amp; privacy");
