@@ -8,6 +8,7 @@ Implemented in the application:
 
 - public website at `/` and product feed at `/feed`
 - public sample feed at `/demo`, rendered from a static fixture with no session and no database access
+- public anonymized pulse index at `/pulse`, with live category and platform percentages only after a minimum workspace and action threshold, otherwise a labeled sample preview
 - single-user and cloud runtime modes
 - workspace-scoped actions and deduplication
 - hashed, revocable cloud agent keys
@@ -58,6 +59,7 @@ Do not create separate marketing, cloud-app, or skill repositories. A separate p
 | Agent API-key creation and verification | `lib/api-keys.ts` |
 | Action validation and queries | `lib/action-schema.ts`, `lib/actions.ts` |
 | Weekly ledger aggregation | `lib/ledger.ts`, `lib/weekly-ledger.ts` |
+| Public pulse aggregation | `lib/pulse.ts`, `lib/pulse-query.ts` |
 | 28-day activity aggregation | `lib/activity.ts`, `lib/workspace-activity.ts` |
 | Database connection selection | `lib/db.ts` |
 | First-touch signup source | `lib/signup-attribution.ts`, `proxy.ts`, nullable `user` columns |
@@ -72,6 +74,7 @@ Route groups organize code without appearing in public URLs. The application rou
 ```text
 /                    marketing homepage
 /demo                public sample feed (static fixture, no session, no database)
+/pulse               public anonymized index of self-reported action categories and platform families
 /privacy             hosted-service privacy policy
 /terms               hosted-service terms of service
 /integrations        public agent setup hub
@@ -247,6 +250,8 @@ Security invariants:
 - Keep browser feed filters and pagination in the displayed workspace, even when a second tab changes the workspace cookie. Browser lists expose only the string `before` and `after` comparison from action metadata. The selected receipt can show the full metadata.
 - Server components may share a feed access decision during one request. Check access independently for each API request, mutation and activity read transaction.
 - Do not seed demo records into customer workspaces.
+
+`/pulse` is a public, unauthenticated aggregate. It is not a workspace action read. The query groups only `category`, `status`, and `agentId`, then maps `Agent.platform` through a known-family allowlist. Summaries, URLs, object names, workspace names, user emails, agent display names, and custom platform strings never enter the public payload. When the database has at least one reported action, the page shows live anonymized percentages and the total reported-action count. It does not show workspace or user counts. If there are no actions, or the query fails, the page shows an empty state and never substitutes sample numbers. The homepage may show a compact preview of the top four live categories and a link to `/pulse`, and omits that strip when there is no live data. Results are cached for one hour. Workspace report settings currently control morning email only; a public-pulse opt-out would need a later additive migration and settings control.
 
 ## Sign-up and installation flow
 

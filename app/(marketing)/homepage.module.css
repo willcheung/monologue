@@ -177,7 +177,105 @@
   .recapSection { gap: 24px; }
 }
 
+.pulsePreview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 36px;
+  align-items: start;
+  margin: 0 0 72px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fff;
+}
+
+.pulsePreviewCopy h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-display), serif;
+  font-size: clamp(32px, 4vw, 44px);
+  line-height: 1.05;
+}
+
+.pulsePreviewCopy p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.pulsePreviewCopy a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pulsePreviewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pulsePreviewList li {
+  display: grid;
+  grid-template-columns: 39px minmax(0, 1fr) 88px;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.pulsePreviewList strong {
+  display: block;
+  font-size: 15px;
+}
+
+.pulsePreviewBar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #efece4;
+}
+
+.pulsePreviewBar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+
+.pulsePreviewList b {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 15px;
+}
+
+.pulsePreviewList b small,
+.pulsePreviewOutcome {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pulsePreviewOutcome {
+  grid-column: 2 / 3;
+}
+
 @media (max-width: 700px) {
+  .pulsePreview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    margin-bottom: 48px;
+    padding: 20px 16px;
+  }
+
+  .pulsePreviewList li {
+    grid-template-columns: 39px minmax(0, 1fr) 72px;
+  }
+
   .recapSection {
     grid-template-columns: minmax(0, 1fr);
     gap: 30px;
