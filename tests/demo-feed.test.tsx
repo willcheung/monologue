@@ -150,6 +150,8 @@ describe("Public sample feed", () => {
     expect(html).toContain("See a demo feed");
     expect(html).not.toContain("What agents are reporting live right now");
     expect(html).not.toContain("Sample / Preview");
+    expect(html).toContain('A record of "done".');
+    expect(html).not.toContain("A record of what changed.");
     expect(html).toContain("Track what your AI agents");
     expect(html).toMatch(/agents <em class="rotating-action"[^>]*>did\.<\/em>/);
     expect(html).not.toMatch(/agents <em class="rotating-action"[^>]*>sent\.<\/em>/);

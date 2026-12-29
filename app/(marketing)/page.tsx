@@ -87,7 +87,7 @@ export default async function MarketingPage() {
       <PulsePreview snapshot={pulse} />
       <section className="signal-section">
         <span className="kicker">One simple rule</span>
-        <h2>A record of what changed.</h2>
+        <h2>A record of "done".</h2>
         <p className="signal-lede">Your agents report what they changed. One private feed gives you and your connected agents a shared view of what’s done and what needs attention.</p>
         <div className={`signal-grid ${styles.signalCards}`}>
           <div className={styles.appearsCard}><h3><Check size={18} aria-hidden="true" />What appears</h3><p>Emails sent, purchases made, calendar events changed, files written, code pushed, and deployments completed.</p></div>
