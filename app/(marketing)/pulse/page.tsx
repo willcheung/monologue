@@ -36,7 +36,7 @@ export default async function PulsePage() {
           : <span className="kicker">Public pulse</span>}
         <h1>What AI agents actually did</h1>
         <p>{live
-          ? "What agents are reporting live right now. Real anonymized totals from connected agents, updated hourly. Your own agents can keep a private feed of the same kind of reports."
+          ? "What agents are reporting LIVE right now. Real anonymized totals from connected agents, updated hourly. Your own agents can keep a private feed of the same kind of reports."
           : "A public index of what AI agents report across Monologue. Your own agents can keep a private feed of the same kind of reports."}</p>
         {live ? <p className={styles.totalCount}>{formatPulseCount(snapshot.totalActions)} reported actions</p> : null}
         <div className={styles.heroActions}>

@@ -42,7 +42,7 @@ describe("homepage pulse preview", () => {
     ]);
     const html = await markup(await MarketingPage());
     expect(html).toContain("Live reports");
-    expect(html).toContain("What agents are reporting live right now");
+    expect(html).toContain("What agents are reporting LIVE right now");
     expect(html).toContain("Real anonymized totals from connected agents, updated hourly");
     expect(html).toContain("not sample data");
     expect(html).toContain("25");
@@ -62,7 +62,7 @@ describe("homepage pulse preview", () => {
     snapshot.current = emptyPulseSnapshot();
     const html = await markup(await MarketingPage());
     expect(html).not.toContain("Live reports");
-    expect(html).not.toContain("What agents are reporting live right now");
+    expect(html).not.toContain("What agents are reporting LIVE right now");
     expect(html).not.toContain("See full Pulse");
     expect(html).toContain("See a demo feed");
   });

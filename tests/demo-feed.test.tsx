@@ -148,7 +148,7 @@ describe("Public sample feed", () => {
     const html = await markup(await MarketingPage());
     expect(html).toContain('href="/demo"');
     expect(html).toContain("See a demo feed");
-    expect(html).not.toContain("What agents are reporting live right now");
+    expect(html).not.toContain("What agents are reporting LIVE right now");
     expect(html).not.toContain("Sample / Preview");
     expect(html).toContain("A record of &quot;done&quot;.");
     expect(html).not.toContain("A record of what changed.");

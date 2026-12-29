@@ -18,7 +18,7 @@ export function PulsePreview({ snapshot }: { snapshot: PulseSnapshot }) {
           <span className={styles.pulseLiveDot} aria-hidden="true" />
           Live reports
         </span>
-        <h2 id="home-pulse-heading">What agents are reporting live right now</h2>
+        <h2 id="home-pulse-heading">What agents are reporting LIVE right now</h2>
         <p>{formatPulseCount(snapshot.totalActions)} reported actions, grouped by task category. Real anonymized totals from connected agents, updated hourly. Self-reported, not sample data.</p>
         <Link href="/pulse">See full Pulse →</Link>
       </div>

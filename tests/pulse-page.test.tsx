@@ -37,7 +37,7 @@ describe("public pulse page", () => {
     const html = await markup(await PulsePage());
     expect(html).toContain("What AI agents actually did");
     expect(html).toContain("Live reports");
-    expect(html).toContain("What agents are reporting live right now. Real anonymized totals from connected agents, updated hourly.");
+    expect(html).toContain("What agents are reporting LIVE right now. Real anonymized totals from connected agents, updated hourly.");
     expect(html).toContain("11");
     expect(html).toContain("reported actions");
     expect(html).toContain("Share of live reported actions");
@@ -63,7 +63,7 @@ describe("public pulse page", () => {
     expect(html).toContain("never fills the gap with sample numbers");
     expect(html).toContain("Public pulse");
     expect(html).not.toContain("Live reports");
-    expect(html).not.toContain("What agents are reporting live right now");
+    expect(html).not.toContain("What agents are reporting LIVE right now");
     expect(html).not.toContain("Sample / Preview");
     expect(html).not.toContain("24%");
     expect(html).toContain("Methodology &amp; privacy");

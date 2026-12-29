@@ -4,7 +4,7 @@ test("renders live pulse aggregates without layout overflow or private fixture t
   await page.goto("/pulse");
   await expect(page.getByRole("heading", { name: "What AI agents actually did" })).toBeVisible();
   await expect(page.getByText("Live reports")).toBeVisible();
-  await expect(page.getByText("What agents are reporting live right now. Real anonymized totals from connected agents, updated hourly.")).toBeVisible();
+  await expect(page.getByText("What agents are reporting LIVE right now. Real anonymized totals from connected agents, updated hourly.")).toBeVisible();
   await expect(page.getByText(/reported actions$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Top reported categories" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Connected agent platforms" })).toBeVisible();
@@ -34,10 +34,10 @@ test("renders live pulse aggregates without layout overflow or private fixture t
 test("homepage shows a live pulse preview that links to the full page", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: 'A record of "done".' })).toBeVisible();
-  const preview = page.getByRole("region", { name: "What agents are reporting live right now" });
+  const preview = page.getByRole("region", { name: "What agents are reporting LIVE right now" });
   await expect(preview).toBeVisible();
   await expect(preview.getByText("Live reports")).toBeVisible();
-  await expect(preview.getByText("What agents are reporting live right now")).toBeVisible();
+  await expect(preview.getByText("What agents are reporting LIVE right now")).toBeVisible();
   await expect(preview.getByText(/Real anonymized totals from connected agents, updated hourly/)).toBeVisible();
   await expect(preview.getByText(/reported actions/)).toBeVisible();
   await expect(preview.getByText("% of actions")).toHaveCount(0);
