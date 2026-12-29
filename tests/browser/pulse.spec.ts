@@ -13,8 +13,8 @@ test("renders live pulse aggregates without layout overflow or private fixture t
   await expect(page.getByText("Sample / Preview")).toHaveCount(0);
   await expect(page.getByText("Never share this customer detail")).toHaveCount(0);
   await expect(page.getByText("Private activity fixture")).toHaveCount(0);
-  await expect(page.getByText("Share of actions").first()).toBeVisible();
-  await expect(page.locator("small", { hasText: "of actions" }).first()).toBeVisible();
+  await expect(page.getByText("Share of actions")).toHaveCount(2);
+  await expect(page.locator("small", { hasText: /^of actions$/ }).first()).toBeVisible();
   await expect(page.getByText("% of actions")).toHaveCount(0);
   await expect(page.getByText("pending or waiting actions make up the rest").first()).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "See a demo feed" }).first()).toHaveAttribute("href", "/demo");
