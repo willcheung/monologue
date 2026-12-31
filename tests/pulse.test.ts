@@ -76,6 +76,30 @@ describe("pulse privacy and aggregation", () => {
     expect(formatPulseCount(1240)).toBe("1,240");
   });
 
+  it.each([
+    "X", "Twitter", "Buffer", "Threads", "Substack", "  Substack\t NOTES  ", "LinkedIn",
+    "Reddit", "YouTube", "Instagram", "TikTok", "Bluesky", "Mastodon", "Typefully", "Hypefury",
+  ])("counts historical %s reports as social", (system) => {
+    const snapshot = pulseSnapshotFromFacts(facts(2, { system }));
+    expect(snapshot).toMatchObject({ totalActions: 2, categories: [{ id: "social", label: "Social media", sharePercent: 100 }] });
+  });
+
+  it.each([
+    "Gmail", "Slack", "iMessage", "Resend", "Outlook", "WhatsApp", "Discord", "Teams",
+    "Twitter alerts to Slack", "Unknown platform", undefined,
+  ])("keeps historical %s reports under communication", (system) => {
+    const snapshot = pulseSnapshotFromFacts(facts(1, { system }));
+    expect(snapshot.categories).toEqual([expect.objectContaining({ id: "communication" })]);
+  });
+
+  it("honors native categories even when the system suggests a different category", () => {
+    const snapshot = pulseSnapshotFromFacts([
+      ...facts(1, { category: "social", system: "Unknown platform" }),
+      ...facts(1, { category: "task", system: "Threads" }),
+    ]);
+    expect(snapshot.categories.map(row => row.id)).toEqual(["social", "task"]);
+  });
+
   it("maps unknown categories to other and never copies raw user text into labels", () => {
     const snapshot = pulseSnapshotFromFacts(facts(3, { category: PRIVATE.summary, platform: PRIVATE.agentName }));
     expect(snapshot.source).toBe("live");
@@ -92,7 +116,7 @@ describe("pulse privacy and aggregation", () => {
       for (const key of Object.keys(row)) expect(keys.row).toContain(key);
       for (const field of keys.privateFields) expect(row).not.toHaveProperty(field);
     }
-    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId"]);
+    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId", "system"]);
     expect(PULSE_AGENT_SELECT).toEqual({ id: true, platform: true });
     expect(JSON.stringify(PULSE_AGENT_SELECT)).not.toMatch(/name|displayName|description/);
     expect(JSON.stringify(PULSE_ACTION_GROUP_BY)).not.toMatch(/summary|url|workspaceId|agentName/);

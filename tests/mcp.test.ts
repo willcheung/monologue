@@ -541,6 +541,29 @@ describe("MCP OAuth and reporting", () => {
     await expect(exchangeOAuthToken(refresh)).rejects.toMatchObject({ code: "invalid_grant" });
   });
 
+  it("reports social actions and filters them in the MCP timeline", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { name: "Social reporting fixture", ownerId: "u1" } });
+    const connection = await grant(workspace.id, "u1", "none", "actions:write actions:read");
+    const tokens = await exchangeOAuthToken(connection.form);
+    const listed = await (await rpc(tokens.access_token, "tools/list")).json();
+    for (const name of ["report_action", "read_timeline"]) {
+      const tool = listed.result.tools.find((item: { name: string }) => item.name === name);
+      expect(tool.inputSchema.properties.category.enum).toContain("social");
+    }
+
+    const social = { category: "social", verb: "Published", summary: "Fixture: published a post", system: "Threads", status: "completed", externalId: "mcp-fixture-social" };
+    const communication = { ...social, category: "communication", verb: "Sent", summary: "Fixture: sent a message", system: "Slack" };
+    const report = async (action: typeof social) => (await (await rpc(tokens.access_token, "tools/call", { name: "report_action", arguments: action })).json()).result.structuredContent;
+    expect(await report(communication)).toMatchObject({ success: true });
+    const created = await report(social);
+    expect(created).toMatchObject({ success: true, duplicate: false });
+
+    const timeline = await (await rpc(tokens.access_token, "tools/call", { name: "read_timeline", arguments: { category: "social" } })).json();
+    expect(timeline.result.structuredContent.actions).toEqual([
+      expect.objectContaining({ id: created.id, category: "social", system: "Threads" }),
+    ]);
+  });
+
   it("creates a new MCP agent for a genuinely new client name", async () => {
     const workspace = await fixture.db.workspace.create({ data: { name: "New MCP agent", ownerId: "u1" } });
     const first = await grant(workspace.id, "u1", "none", "actions:write", "Claude Code");

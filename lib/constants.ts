@@ -1,5 +1,5 @@
 export const CATEGORIES = [
-  "communication", "calendar", "purchase", "reservation", "finance", "code",
+  "communication", "social", "calendar", "purchase", "reservation", "finance", "code",
   "file", "task", "account", "crm", "database", "deployment", "form", "other",
 ] as const;
 
@@ -23,6 +23,7 @@ export function isOpenItem(action: { status: string; triageState?: string | null
 
 export const CATEGORY_PRESENTATION: Record<ActionCategory, { emoji: string; label: string }> = {
   communication: { emoji: "💬", label: "Communication" },
+  social: { emoji: "📣", label: "Social media" },
   calendar: { emoji: "📅", label: "Calendar" },
   purchase: { emoji: "🛍️", label: "Purchase" },
   reservation: { emoji: "🎫", label: "Reservation" },

@@ -20,6 +20,7 @@ const PRIVATE = {
   workspaceName: "Jane Personal Workspace",
   email: "jane@secret.example",
   customPlatform: "Jane Custom Platform",
+  customSystem: "Jane Private Mail System",
 };
 
 let directory: string;
@@ -69,17 +70,26 @@ describe("pulse query boundary", () => {
   it("publishes live aggregates from the first reported actions without leaking private fields", async () => {
     await seedWorkspace(0, PRIVATE.customPlatform, "communication", "completed", 3);
     await seedWorkspace(1, "Codex", "code", "failed", 2);
+    await seedWorkspace(2, "Codex", "social", "pending", 3);
+    await fixture.db.action.updateMany({ where: { id: { in: ["pulse-agent-0-action-0", "pulse-agent-0-action-1"] } }, data: { system: "  SUBSTACK   Notes " } });
+    await fixture.db.action.update({ where: { id: "pulse-agent-0-action-2" }, data: { system: PRIVATE.customSystem } });
     const facts = await loadPulseFacts(fixture.db);
-    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBe(5);
+    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBe(8);
     const snapshot = await loadPulseSnapshot(fixture.db);
     expect(snapshot.source).toBe("live");
-    expect(snapshot.totalActions).toBe(5);
-    expect(snapshot.categories.map(row => row.id).sort()).toEqual(["code", "communication"]);
+    expect(snapshot.totalActions).toBe(8);
+    expect(snapshot.categories).toEqual([
+      expect.objectContaining({ id: "social", sharePercent: 62.5, completedPercent: 40, pendingPercent: 60 }),
+      expect.objectContaining({ id: "code", sharePercent: 25, failedPercent: 100 }),
+      expect.objectContaining({ id: "communication", sharePercent: 12.5, completedPercent: 100 }),
+    ]);
+    expect(await fixture.db.action.count({ where: { category: "communication" } })).toBe(3);
     const payload = JSON.stringify(snapshot);
     for (const value of Object.values(PRIVATE)) expect(payload).not.toContain(value);
+    expect(payload).not.toContain("SUBSTACK");
     expect(snapshot.platforms.some(row => row.id === "other")).toBe(true);
     expect(snapshot.platforms.some(row => row.id === "codex")).toBe(true);
-    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId"]);
+    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId", "system"]);
     expect(Object.keys(PULSE_AGENT_SELECT).sort()).toEqual(["id", "platform"]);
   });
 
