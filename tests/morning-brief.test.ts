@@ -36,7 +36,10 @@ describe("morning brief grouping", () => {
         row({ id: "done-2", status: "completed", summary: "Opened the follow-up PR", occurredAt: new Date("2026-12-20T07:00:00Z") }),
         row({ id: "done-3", agentId: "agent-2", agentName: "Maya", agent: { name: "Maya", displayName: null }, status: "completed", summary: "Sent the receipt", occurredAt: new Date("2026-12-20T06:00:00Z") }),
       ],
-      amounts: [{ value: 10, currency: "USD" }, { value: 2.5, currency: "usd" }, { value: 4, currency: "EUR" }],
+      amounts: [
+        { value: 79, currency: null }, { value: 79, currency: "" }, { value: 79, currency: "  " }, { value: 79, currency: "123" },
+        { value: 79, currency: "USD" }, { value: 2.5, currency: "usd" }, { value: 79, currency: "EUR" },
+      ],
     });
     expect(brief.needsYou.map(item => item.id)).toEqual(["needs"]);
     expect(brief.failed.map(item => item.id)).toEqual(["fail"]);
@@ -53,8 +56,8 @@ describe("morning brief grouping", () => {
       "Sent the receipt",
     ]);
     expect(brief.reportedAmounts).toEqual([
-      { currency: "EUR", total: 4, label: "€4.00" },
-      { currency: "USD", total: 12.5, label: "$12.50" },
+      { currency: "EUR", total: 79, label: "€79.00" },
+      { currency: "USD", total: 81.5, label: "$81.50" },
     ]);
     expect(isOpenItem({ status: "failed", triageState: "dismissed" })).toBe(false);
     expect(isOpenItem({ status: "pending", triageState: null })).toBe(true);

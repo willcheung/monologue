@@ -2,7 +2,7 @@ import { actionAgent, agentDisplayName, withAgentName } from "./agent-names";
 import type { WorkspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { isOpenItem } from "./constants";
-import { formatAmount } from "./receipt";
+import { currencyCode, formatAmount } from "./receipt";
 import { isAgentOverdue, silenceMessage, watchTimeZone } from "./silence-watchdog";
 import { instantForZonedLocal, validTimeZone, zonedParts } from "./zoned-time";
 
@@ -115,8 +115,9 @@ export function groupMorningBrief(input: {
   }
   const totals = new Map<string, number>();
   for (const row of input.amounts) {
-    if (row.value == null) continue;
-    const currency = row.currency && /^[A-Za-z]{3}$/.test(row.currency) ? row.currency.toUpperCase() : "USD";
+    const code = row.currency?.trim();
+    if (row.value == null || !code || !currencyCode.test(code)) continue;
+    const currency = code.toUpperCase();
     totals.set(currency, (totals.get(currency) ?? 0) + row.value);
   }
   return {
