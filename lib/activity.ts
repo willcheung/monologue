@@ -5,9 +5,9 @@ export const ACTIVITY_DAYS = 28;
 // existing positive accent; lighter bands mix it with the existing paper color.
 export const ACTIVITY_BANDS = [
   { min: 0, label: "0", color: "#e8e5dd" },
-  { min: 1, label: "1–4", color: "#d5dad2" },
-  { min: 5, label: "5–9", color: "#b6c0b6" },
-  { min: 10, label: "10–19", color: "#8fa293" },
+  { min: 1, label: "1–4", color: "#c6d3c5" },
+  { min: 5, label: "5–9", color: "#a1b3a3" },
+  { min: 10, label: "10–19", color: "#819b86" },
   { min: 20, label: "20+", color: "#617a67" },
 ] as const;
 

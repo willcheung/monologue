@@ -14,6 +14,12 @@ test("recap pairs the hand-drawn charts on desktop and stacks them on mobile wit
   await expect(month.getByRole("button", { name: "Share activity", exact: true })).toHaveCount(1);
   await expect(week.getByRole("button", { name: "Share weekly recap", exact: true })).toHaveCount(1);
   await expect(month.locator(".activity-sketch path").first()).toBeVisible();
+  const weekLabels = month.locator(".activity-week-labels > span");
+  await expect(weekLabels.first().locator("span")).toHaveCount(2);
+  expect(await weekLabels.evaluateAll(labels => labels.every(label => {
+    const [month, day] = Array.from(label.children, part => part.getBoundingClientRect());
+    return month.bottom <= day.top;
+  }))).toBe(true);
   await expect(week.getByRole("img")).toBeVisible();
   await expect(week.locator(".sketch-count")).toHaveCount(7);
   // The second agent has one more report. Ranking must not renumber the legend.
@@ -45,4 +51,35 @@ test("recap pairs the hand-drawn charts on desktop and stacks them on mobile wit
     dates.slice(1).forEach((date, index) => expect(date.x).toBeGreaterThan(dates[index].right));
     await activity.screenshot({ path: testInfo.outputPath(`recap-${width}.png`), style: ".site-header { visibility: hidden; }" });
   }
+});
+
+test("homepage chart labels and swatches stay legible at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/");
+  const activity = page.getByRole("region", { name: "Your agents’ activity", exact: true });
+  const week = activity.getByRole("region", { name: "Last 7 days", exact: true });
+  const dates = week.locator(".sketch-date");
+  await expect(dates).toHaveCount(7);
+  await page.evaluate(() => document.fonts.ready);
+  const boxes = await dates.evaluateAll(labels => labels.map(label => {
+    const { left, right } = label.getBoundingClientRect();
+    return { left, right };
+  }));
+  boxes.slice(1).forEach((box, index) => expect(box.left).toBeGreaterThan(boxes[index].right));
+  expect(boxes[0].left).toBeGreaterThan(0);
+  expect(boxes[6].right).toBeLessThan(320);
+
+  const bands = activity.getByRole("group", { name: "Completed actions per day" });
+  await expect(bands.locator("svg")).toHaveCount(5);
+  const fills = bands.locator('svg path[stroke="none"]');
+  await expect(fills).toHaveCount(5);
+  expect(new Set(await fills.evaluateAll(paths => paths.map(path => path.getAttribute("fill")))).size).toBe(5);
+  expect(await bands.locator(".activity-legend-bands > span").evaluateAll(items => items.every(item => {
+    const swatch = item.querySelector("svg")!.getBoundingClientRect();
+    const label = document.createRange();
+    label.selectNode(item.lastChild!);
+    const text = label.getBoundingClientRect();
+    return swatch.width === 20 && swatch.height === 20 && swatch.bottom <= text.top &&
+      Math.abs(swatch.x + swatch.width / 2 - text.x - text.width / 2) < 1;
+  }))).toBe(true);
 });

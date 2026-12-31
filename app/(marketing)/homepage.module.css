@@ -149,12 +149,10 @@
 
 .recapPreview :global(.activity-heading h2) { font-size: 28px; }
 .recapPreview :global(.activity-stats dd) { font-size: 34px; }
-.recapPreview :global(.activity-stats dt) { font-size: 15px; }
 .recapPreview :global(.activity-body) { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
 .recapPreview :global(.activity-weekly) { border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 20px; }
 .recapPreview :global(.activity-weekly-plot) { min-height: 0; }
 .recapPreview :global(.activity-chart-heading h3) { font-size: 25px; }
-.recapPreview :global(.activity-weekly .sketch-chart-legend span) { font-size: 13px; }
 
 /* Keep keyboard guidance accessible without adding homepage instructions. */
 .recapPreview :global(.activity-help) {

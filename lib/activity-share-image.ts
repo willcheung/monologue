@@ -11,11 +11,11 @@ export function drawActivityImage(context: CanvasRenderingContext2D, data: Activ
   const display = styles.getPropertyValue("--font-display").trim();
   const sans = styles.getPropertyValue("--font-sans").trim();
   const ink = styles.getPropertyValue("--ink").trim();
-  const muted = styles.getPropertyValue("--muted").trim();
+  const labelInk = "#403e37";
   context.fillStyle = ink;
   context.font = `700 56px ${display}`;
   context.fillText("My AI crew this month.", 58, 174);
-  context.fillStyle = muted;
+  context.fillStyle = labelInk;
   context.font = `20px ${sans}`;
   context.fillText(data.periodLabel, 60, 214);
   context.font = `17px ${sans}`;
@@ -28,7 +28,7 @@ export function drawActivityImage(context: CanvasRenderingContext2D, data: Activ
   context.font = `700 38px ${display}`;
   context.fillText(`${data.activeAgents}`, 60, 432);
   context.fillText(`${data.currentStreak} ${data.currentStreak === 1 ? "day" : "days"}`, 290, 432);
-  context.fillStyle = muted;
+  context.fillStyle = labelInk;
   context.font = `24px ${display}`;
   context.fillText("active agents", 60, 459);
   context.fillText("current streak", 290, 459);
@@ -37,13 +37,11 @@ export function drawActivityImage(context: CanvasRenderingContext2D, data: Activ
   const x = 824 - (weeks.length - 4) * 25;
   const y = 167;
   const step = 47;
-  context.font = `700 21px ${display}`;
+  context.font = `600 16px ${sans}`;
   context.textAlign = "right";
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((weekday, row) => context.fillText(weekday, x - 16, y + row * step + 25));
   context.textAlign = "center";
   weeks.forEach((week, column) => {
-    context.fillStyle = muted;
-    context.font = `700 16px ${display}`;
     const [month, date] = (week.find(Boolean)?.dateLabel.replace(/, \d{4}$/, "") ?? "").split(" ");
     context.fillText(month, x + column * step + 18, y - 29);
     context.fillText(date ?? "", x + column * step + 18, y - 13);
@@ -52,13 +50,12 @@ export function drawActivityImage(context: CanvasRenderingContext2D, data: Activ
     });
   });
   context.textAlign = "left";
-  context.fillStyle = muted;
-  context.font = `20px ${display}`;
+  context.fillStyle = labelInk;
+  context.font = `16px ${sans}`;
   context.fillText("Reported completed actions per day", 730, 515);
   ACTIVITY_BANDS.forEach((band, index) => {
     const bandX = 730 + index * 83;
     sketch.rectangle(bandX, 532, 16, 16, activitySketchOptions(band.min, 800 + index));
-    context.fillStyle = muted;
     context.fillText(band.label, bandX + 22, 545);
   });
   context.strokeStyle = "#e8e5dd";
