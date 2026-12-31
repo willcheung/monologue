@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 
 CATEGORIES = (
-    "communication", "calendar", "purchase", "reservation", "finance", "code",
+    "communication", "social", "calendar", "purchase", "reservation", "finance", "code",
     "file", "task", "account", "crm", "database", "deployment", "form", "other",
 )
 

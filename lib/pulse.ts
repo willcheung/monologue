@@ -9,7 +9,8 @@ export const PULSE_PLATFORM_IDS = [
 export type PulsePlatformId = (typeof PULSE_PLATFORM_IDS)[number];
 
 export const PULSE_CATEGORY_COPY: Record<ActionCategory, string> = {
-  communication: "Emails, messages, and other notes agents reported sending.",
+  communication: "Emails, chats, and direct messages agents reported sending.",
+  social: "Posts, replies, and updates agents reported publishing on social platforms.",
   calendar: "Meetings booked, moved, or cancelled.",
   purchase: "Orders and purchases agents reported making.",
   reservation: "Tables, tickets, and other bookings.",
@@ -58,6 +59,23 @@ const PLATFORM_ALIASES: Record<string, PulsePlatformId> = {
 
 const CATEGORY_SET = new Set<string>(CATEGORIES);
 const STATUS_SET = new Set<string>(STATUSES);
+const SOCIAL_SYSTEMS = new Set([
+  "x", "twitter", "x (formerly twitter)", "x/twitter", "twitter/x", "x.com", "twitter.com",
+  "threads", "threads.net", "threads.com",
+  "bluesky", "bsky", "bsky.app",
+  "linkedin", "linkedin.com",
+  "reddit", "reddit.com",
+  "youtube", "youtube.com",
+  "instagram", "instagram.com",
+  "tiktok", "tiktok.com",
+  "mastodon", "mastodon.social",
+  "substack", "substack notes", "substack.com",
+  "buffer", "buffer.com", "typefully", "typefully.com", "hypefury", "hypefury.com",
+]);
+const COMMUNICATION_OBJECT_TYPES = new Set([
+  "dm", "dms", "direct message", "direct messages", "private message", "private messages",
+  "email", "emails", "newsletter",
+]);
 
 export type PulseSource = "live" | "empty";
 
@@ -85,6 +103,8 @@ export type PulseActionFact = {
   category: string;
   status: string;
   platform: string | null;
+  system?: string;
+  objectType?: string | null;
   count?: number;
 };
 
@@ -93,7 +113,17 @@ const PRIVATE_FIELD_NAMES = [
   "workspace", "workspaceId", "email", "userId", "externalId", "metadata", "verb", "system",
 ] as const;
 
-export function normalizePulseCategory(category: string): ActionCategory {
+function normalizePulseName(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function normalizePulseCategory(category: string, system?: string, objectType?: string | null): ActionCategory {
+  if (category === "communication" && system && SOCIAL_SYSTEMS.has(normalizePulseName(system))) {
+    const messageType = normalizePulseName((objectType ?? "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " "));
+    return COMMUNICATION_OBJECT_TYPES.has(messageType) ? "communication" : "social";
+  }
   return CATEGORY_SET.has(category) ? category as ActionCategory : "other";
 }
 
@@ -103,7 +133,7 @@ export function normalizePulseStatus(status: string): ActionStatus | null {
 
 export function normalizePulsePlatform(platform: string | null | undefined): PulsePlatformId {
   if (!platform) return "other";
-  const key = platform.trim().toLowerCase().replace(/\s+/g, " ");
+  const key = normalizePulseName(platform);
   return PLATFORM_ALIASES[key] ?? "other";
 }
 
@@ -172,7 +202,7 @@ export function pulseSnapshotFromFacts(facts: PulseActionFact[]): PulseSnapshot 
     const status = normalizePulseStatus(fact.status);
     if (!status) continue;
     const count = fact.count && fact.count > 0 ? fact.count : 1;
-    const category = normalizePulseCategory(fact.category);
+    const category = normalizePulseCategory(fact.category, fact.system, fact.objectType);
     const platform = normalizePulsePlatform(fact.platform);
     totalActions += count;
     const categoryBucket = categories.get(category) ?? emptyBucket();

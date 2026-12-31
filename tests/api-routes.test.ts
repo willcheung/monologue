@@ -522,6 +522,23 @@ describe("REST action routes", () => {
     expect(body.actions.every((action: { workspaceId: string }) => action.workspaceId === "route-workspace")).toBe(true);
   });
 
+  it("reports and filters social actions separately from communication", async () => {
+    const key = await createKey();
+    const foreign = await createKey("foreign-workspace", "route-outsider");
+    const social = { ...report, category: "social", verb: "Published", summary: "Fixture: published a post", system: "LinkedIn", externalId: "fixture-social" };
+    expect((await postAction(actionRequest("POST", key.key, report))).status).toBe(201);
+    const created = await postAction(actionRequest("POST", key.key, social));
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    expect((await postAction(actionRequest("POST", foreign.key, social))).status).toBe(201);
+
+    const response = await getActions(actionRequest("GET", key.key, undefined, "?category=social"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).actions).toEqual([
+      expect.objectContaining({ id, category: "social", system: "LinkedIn" }),
+    ]);
+  });
+
   it("preserves single-user ingestion and server-owned provenance", async () => {
     vi.stubEnv("MONOLOGUE_MODE", "single-user");
     vi.stubEnv("MONOLOGUE_API_KEY", "synthetic-local-ingestion-key");

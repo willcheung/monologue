@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ get db() { return fixture.db; } }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
 
-import { loadPulseFacts, loadPulseSnapshot, PULSE_ACTION_GROUP_BY, PULSE_AGENT_SELECT } from "@/lib/pulse-query";
+import { loadPulseFacts, loadPulseSnapshot, PULSE_AGENT_SELECT } from "@/lib/pulse-query";
 
 const PRIVATE = {
   summary: "SECRET_SUMMARY_wire_the_invoice",
@@ -20,6 +20,8 @@ const PRIVATE = {
   workspaceName: "Jane Personal Workspace",
   email: "jane@secret.example",
   customPlatform: "Jane Custom Platform",
+  customSystem: "Jane Private Mail System",
+  objectType: "Jane Private Object Type",
 };
 
 let directory: string;
@@ -69,17 +71,40 @@ describe("pulse query boundary", () => {
   it("publishes live aggregates from the first reported actions without leaking private fields", async () => {
     await seedWorkspace(0, PRIVATE.customPlatform, "communication", "completed", 3);
     await seedWorkspace(1, "Codex", "code", "failed", 2);
+    await seedWorkspace(2, "Codex", "social", "pending", 3);
+    await fixture.db.action.update({
+      where: { id: "pulse-agent-0-action-0" },
+      data: { system: "LinkedIn.com", objectType: "direct_message", occurredAt: new Date("2025-01-01") },
+    });
+    await fixture.db.action.update({
+      where: { id: "pulse-agent-0-action-1" },
+      data: { system: "LinkedIn.com", occurredAt: new Date("2025-01-01") },
+    });
+    await fixture.db.action.update({
+      where: { id: "pulse-agent-0-action-2" },
+      data: { system: PRIVATE.customSystem, objectType: PRIVATE.objectType },
+    });
     const facts = await loadPulseFacts(fixture.db);
-    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBe(5);
+    expect(facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0)).toBe(8);
     const snapshot = await loadPulseSnapshot(fixture.db);
     expect(snapshot.source).toBe("live");
-    expect(snapshot.totalActions).toBe(5);
-    expect(snapshot.categories.map(row => row.id).sort()).toEqual(["code", "communication"]);
+    expect(snapshot.totalActions).toBe(8);
+    expect(snapshot.categories).toEqual([
+      expect.objectContaining({ id: "social", sharePercent: 50, completedPercent: 25, pendingPercent: 75 }),
+      expect.objectContaining({ id: "code", sharePercent: 25, failedPercent: 100 }),
+      expect.objectContaining({ id: "communication", sharePercent: 25, completedPercent: 100 }),
+    ]);
+    await fixture.db.action.updateMany({
+      where: { system: "LinkedIn.com" },
+      data: { occurredAt: new Date("2099-01-01") },
+    });
+    expect(await loadPulseSnapshot(fixture.db)).toEqual(snapshot);
+    expect(await fixture.db.action.count({ where: { category: "communication" } })).toBe(3);
     const payload = JSON.stringify(snapshot);
     for (const value of Object.values(PRIVATE)) expect(payload).not.toContain(value);
+    for (const field of ["LinkedIn.com", "direct_message", "objectType"]) expect(payload).not.toContain(field);
     expect(snapshot.platforms.some(row => row.id === "other")).toBe(true);
     expect(snapshot.platforms.some(row => row.id === "codex")).toBe(true);
-    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId"]);
     expect(Object.keys(PULSE_AGENT_SELECT).sort()).toEqual(["id", "platform"]);
   });
 

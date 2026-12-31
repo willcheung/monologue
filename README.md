@@ -254,7 +254,8 @@ Use `url` for the action's primary destination—the commit, order, event, payme
 
 Supply an absolute HTTP or HTTPS `url` without embedded credentials. For monetary values, use a three-letter `currency` such as `USD`. The detail drawer presents the primary URL as an “Open in…” button and formats metadata as readable rows. The browser timeline shows a change comparison when `metadata.before` and `metadata.after` are both strings.
 
-Supported categories: `communication`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, `other`.
+Supported categories: `communication`, `social`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, `other`.
+Use `communication` for email, chat, and direct messages. Set `objectType` to `direct_message` for direct messages. Use `social` for posts, replies, and updates published on social platforms.
 
 Supported statuses: `completed`, `failed`, `pending`. Supported sources: `self_reported`, `verified`, `observed`.
 

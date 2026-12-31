@@ -67,6 +67,12 @@ class ReportActionTests(unittest.TestCase):
         self.assertEqual(payload["metadata"], {"messageId": "fixture-message"})
         self.assertNotIn("agentId", payload)
 
+    def test_reports_social_actions(self):
+        self.assertEqual(self.run_reporter("--category", "social", "--system", "Threads")[0], 0)
+        payload = json.loads(self.urlopen.call_args.args[0].data)
+        self.assertEqual(payload["category"], "social")
+        self.assertEqual(payload["system"], "Threads")
+
     def test_reports_duplicate_delivery_with_the_original_event_receipt(self):
         self.urlopen.return_value = io.BytesIO(b'{"success":true,"id":"original-event","duplicate":true}')
         result, stdout, stderr = self.run_reporter("--external-id", "fixture-message")
