@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { buildMorningBriefEmail, formatBriefWhen, morningBriefSubject, oneLineSummary, sendMorningBriefEmail } from "@/lib/morning-email";
+import { buildMorningBriefEmail, formatBriefWhen, morningBriefSubject, oneLineSummary, selectOvernightHighlights, sendMorningBriefEmail } from "@/lib/morning-email";
 import type { MorningBrief, MorningBriefItem } from "@/lib/morning-brief";
 
 const now = new Date("2026-12-16T17:05:00.000Z");
@@ -34,6 +34,10 @@ function emailFor(next: MorningBrief) {
   return buildMorningBriefEmail({
     workspaceId: "ws-1", workspaceName: "Studio", origin: "https://monologue.example.test", brief: next, now,
   });
+}
+
+function escapeForAssert(value: string) {
+  return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 }
 
 beforeEach(() => {
@@ -141,104 +145,134 @@ describe("morning brief email", () => {
     expect(email.text).not.toContain("Ancient failure 0");
   });
 
-  it("shows overnight done summaries when there are 5 or fewer, and agent counts when there are more", () => {
+  it("shows overnight done summaries when there are 5 or fewer, without an overflow link", () => {
     const few = emailFor(brief);
     expect(few.html).toContain("Done overnight");
     expect(few.html).toContain("Sent the receipt");
     expect(few.html).toContain("Refunded the duplicate charge");
     expect(few.html).toContain("Updated the invoice");
+    expect(few.html).toContain("action=done-1");
     expect(few.html).not.toContain("3 completed reports");
+    expect(few.html).not.toContain("more in feed");
     expect(few.text).toContain("Sent the receipt");
+    expect(few.text).toContain("action=done-1");
     expect(few.text).not.toContain("Maya: 3 completed reports");
+    expect(few.text).not.toContain("more in feed");
+  });
 
-    const manyItems = Array.from({ length: 6 }, (_, index) => item({
-      id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`, occurredAt: `2026-12-16T0${index}:00:00.000Z`,
-    }));
+  it("selects a balanced newest-first teaser when several agents finished overnight", () => {
+    const items = [
+      item({ id: "b1", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion newest", occurredAt: "2026-12-16T08:00:00.000Z" }),
+      item({ id: "b2", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion second", occurredAt: "2026-12-16T07:00:00.000Z" }),
+      item({ id: "b3", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion third", occurredAt: "2026-12-16T06:00:00.000Z" }),
+      item({ id: "b4", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion fourth", occurredAt: "2026-12-16T05:00:00.000Z" }),
+      item({ id: "b5", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion fifth", occurredAt: "2026-12-16T04:00:00.000Z" }),
+      item({ id: "b6", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion sixth", occurredAt: "2026-12-16T03:00:00.000Z" }),
+      item({ id: "b7", agentId: "billion", agentName: "Billion", status: "completed", summary: "Billion seventh", occurredAt: "2026-12-16T02:00:00.000Z" }),
+      item({ id: "c1", agentId: "ceo", agentName: "Monologue CEO", status: "completed", summary: "CEO newest", occurredAt: "2026-12-16T01:30:00.000Z" }),
+      item({ id: "c2", agentId: "ceo", agentName: "Monologue CEO", status: "completed", summary: "CEO older", occurredAt: "2026-12-16T01:00:00.000Z" }),
+    ];
+    expect(selectOvernightHighlights(items).map(entry => entry.id)).toEqual(["b1", "b2", "b3", "c1", "c2"]);
+    expect(selectOvernightHighlights(items.slice(0, 3)).map(entry => entry.id)).toEqual(["b1", "b2", "b3"]);
+    expect(selectOvernightHighlights([])).toEqual([]);
+  });
+
+  it("shows a few overnight highlights and a link to the rest when more than 5 finished", () => {
+    const manyItems = [
+      item({ id: "b1", agentId: "billion", agentName: "Billion", status: "completed", summary: "Published the weekly recap", occurredAt: "2026-12-16T08:00:00.000Z" }),
+      item({ id: "b2", agentId: "billion", agentName: "Billion", status: "completed", summary: "Filed the overnight invoices", occurredAt: "2026-12-16T07:00:00.000Z" }),
+      item({ id: "b3", agentId: "billion", agentName: "Billion", status: "completed", summary: "Closed the support thread", occurredAt: "2026-12-16T06:00:00.000Z" }),
+      item({ id: "b4", agentId: "billion", agentName: "Billion", status: "completed", summary: "Updated the pricing page", occurredAt: "2026-12-16T05:00:00.000Z" }),
+      item({ id: "b5", agentId: "billion", agentName: "Billion", status: "completed", summary: "Queued the partner note", occurredAt: "2026-12-16T04:00:00.000Z" }),
+      item({ id: "b6", agentId: "billion", agentName: "Billion", status: "completed", summary: "Archived the old draft", occurredAt: "2026-12-16T03:00:00.000Z" }),
+      item({ id: "b7", agentId: "billion", agentName: "Billion", status: "completed", summary: "Logged the usage snapshot", occurredAt: "2026-12-16T02:00:00.000Z" }),
+      item({ id: "c1", agentId: "ceo", agentName: "Monologue CEO", status: "completed", summary: "Sent the morning standup notes", occurredAt: "2026-12-16T01:30:00.000Z" }),
+      item({ id: "c2", agentId: "ceo", agentName: "Monologue CEO", status: "completed", summary: "Booked the design review", occurredAt: "2026-12-16T01:00:00.000Z" }),
+    ];
     const many = emailFor({
       ...brief,
-      doneCount: 6,
+      needsYou: [],
+      hasntReported: [],
+      doneCount: 9,
       doneItems: manyItems,
-      done: [{ agentId: "a1", agentName: "Maya", count: 4 }, { agentId: "a2", agentName: "Nightly research", count: 2 }],
+      done: [{ agentId: "billion", agentName: "Billion", count: 7 }, { agentId: "ceo", agentName: "Monologue CEO", count: 2 }],
     });
-    expect(many.html).toContain("Maya: <a href=");
-    expect(many.html).toContain(">4 completed reports</a>");
-    expect(many.html).toContain("Nightly research: <a href=");
-    expect(many.html).toContain(">2 completed reports</a>");
-    expect(many.html).toContain("agentId=a1");
-    expect(many.html).toContain("agentId=a2");
+    expect(many.subject).toBe("9 done overnight");
+    expect(many.html).toContain("Done overnight");
+    expect(many.html).toContain("Published the weekly recap");
+    expect(many.html).toContain("Filed the overnight invoices");
+    expect(many.html).toContain("Closed the support thread");
+    expect(many.html).toContain("Sent the morning standup notes");
+    expect(many.html).toContain("Booked the design review");
+    expect(many.html).toContain("action=b1");
+    expect(many.html).toContain("action=c1");
+    expect(many.html).toContain("action=c2");
+    expect(many.html).not.toContain("Updated the pricing page");
+    expect(many.html).not.toContain("Queued the partner note");
+    expect(many.html).not.toContain("Archived the old draft");
+    expect(many.html).not.toContain("Logged the usage snapshot");
+    expect(many.html).toContain("View 4 more in feed");
     expect(many.html).toContain("status=completed");
     expect(many.html).toContain("from=2026-12-15T18%3A00%3A00.000Z");
-    expect(many.html).not.toContain("Completed overnight task 0");
-    expect(many.html).not.toMatch(/<a href="[^"]+"[^>]*>Maya: 4 completed reports<\/a>/);
-    expect(many.text).toContain("Maya: 4 completed reports");
-    expect(many.text).toContain("Nightly research: 2 completed reports");
-    expect(many.text).toContain("agentId=a1");
-    expect(many.text).toContain("agentId=a2");
-    expect(many.text).toContain("status=completed");
-    expect(many.text).toContain("from=2026-12-15T18%3A00%3A00.000Z");
-    expect(many.text).not.toContain("Completed overnight task 0");
+    expect(many.html).toContain("ref=digest");
+    expect(many.html).not.toContain("7 completed reports");
+    expect(many.html).not.toContain("2 completed reports");
+    expect(many.text).toContain("Published the weekly recap");
+    expect(many.text).toContain("Sent the morning standup notes");
+    expect(many.text).toContain("Booked the design review");
+    expect(many.text).toContain("View 4 more in feed");
+    expect(many.text).toContain("https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
+    expect(many.text).not.toContain("Updated the pricing page");
+    expect(many.text).not.toContain("Billion: 7 completed reports");
   });
 
-  it("links grouped overnight done rows to each agent's completed feed, including legacy names", () => {
-    const email = emailFor({
-      ...brief,
-      needsYou: [],
-      hasntReported: [],
-      doneCount: 14,
-      doneItems: Array.from({ length: 14 }, (_, index) => item({
-        id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`,
-      })),
-      done: [
-        { agentId: "ceo", agentName: "Monologue CEO", count: 6 },
-        { agentId: "grok", agentName: "Dude - Grok Bot", count: 5 },
-        { agentId: null, agentName: "Distribution Desk", count: 2 },
-        { agentId: "dude", agentName: "Dude", count: 1 },
-      ],
-      failed: Array.from({ length: 27 }, (_, index) => item({
-        id: `old-fail-${index}`, status: "failed", summary: `Old failure ${index}`, occurredAt: "2026-10-03T12:00:00.000Z",
-      })),
-      waiting: Array.from({ length: 12 }, (_, index) => item({
-        id: `old-wait-${index}`, summary: `Old wait ${index}`, occurredAt: "2026-12-10T12:00:00.000Z",
-      })),
-    });
-    expect(email.subject).toBe("14 done overnight · 39 older open");
-    expect(email.html).toContain("Monologue CEO: <a href=");
-    expect(email.html).toContain(">6 completed reports</a>");
-    expect(email.html).toContain("Dude - Grok Bot: <a href=");
-    expect(email.html).toContain(">5 completed reports</a>");
-    expect(email.html).toContain("Distribution Desk: <a href=");
-    expect(email.html).toContain(">2 completed reports</a>");
-    expect(email.html).toContain("Dude: <a href=");
-    expect(email.html).toContain(">1 completed report</a>");
-    expect(email.html).toContain("agentId=ceo");
-    expect(email.html).toContain("agentId=grok");
-    expect(email.html).toContain("agent=Distribution+Desk");
-    expect(email.html).toContain("agentId=dude");
-    expect(email.html).toContain("status=completed");
-    expect(email.html).toContain("from=2026-12-15T18%3A00%3A00.000Z");
-    expect(email.html).toContain("ref=digest");
-    expect(email.html).not.toContain("Completed overnight task 0");
-    expect(email.text).toContain("- Monologue CEO: 6 completed reports\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agentId=ceo&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
-    expect(email.text).toContain("- Distribution Desk: 2 completed reports\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agent=Distribution+Desk&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
-    expect(email.text).toContain("- Dude: 1 completed report\n  https://monologue.example.test/feed?workspaceId=ws-1&ref=digest&agentId=dude&status=completed&from=2026-12-15T18%3A00%3A00.000Z");
-  });
-
-  it("escapes grouped overnight agent names and keeps the count as the only link", () => {
+  it("keeps overnight highlights scannable with truncated summaries and escaped names", () => {
+    const long = "Published the weekly recap after checking every overnight report, the remaining open items, and the customer notes from yesterday.";
     const email = emailFor({
       ...brief,
       needsYou: [],
       hasntReported: [],
       doneCount: 6,
-      doneItems: Array.from({ length: 6 }, (_, index) => item({
-        id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`,
-      })),
+      doneItems: [
+        item({
+          id: "done-special",
+          agentId: "a1",
+          agentName: `Maya <script>alert("x")</script>`,
+          status: "completed",
+          summary: `${long} <img src=x onerror=alert(1)>`,
+          occurredAt: "2026-12-16T08:00:00.000Z",
+        }),
+        ...Array.from({ length: 5 }, (_, index) => item({
+          id: `done-${index}`, status: "completed", summary: `Completed overnight task ${index}`, occurredAt: `2026-12-16T0${index}:00:00.000Z`,
+        })),
+      ],
       done: [{ agentId: "a1", agentName: `Maya <script>alert("x")</script>`, count: 6 }],
     });
-    expect(email.html).toContain("Maya &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;: <a href=");
-    expect(email.html).toContain(">6 completed reports</a>");
+    expect(email.html).toContain("Maya &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    expect(email.html).toContain(escapeForAssert(oneLineSummary(`${long} <img src=x onerror=alert(1)>`)));
     expect(email.html).not.toContain("<script>");
+    expect(email.html).not.toContain("<img src=x");
+    expect(email.html).not.toContain(long);
+    expect(email.html).toContain("View 1 more in feed");
     expect(email.html).not.toMatch(/<a href="[^"]+"[^>]*>Maya /);
-    expect(email.text).toContain(`Maya <script>alert("x")</script>: 6 completed reports`);
+    expect(email.text).toContain(`Maya <script>alert("x")</script>`);
+    expect(email.text).toContain(oneLineSummary(`${long} <img src=x onerror=alert(1)>`));
+    expect(email.text).toContain("View 1 more in feed");
+  });
+
+  it("falls back to per-agent counts only when overnight completions have no item details", () => {
+    const email = emailFor({
+      ...brief,
+      needsYou: [],
+      hasntReported: [],
+      doneCount: 6,
+      doneItems: [],
+      done: [{ agentId: "a1", agentName: "Maya", count: 6 }],
+    });
+    expect(email.html).toContain("Maya: <a href=");
+    expect(email.html).toContain(">6 completed reports</a>");
+    expect(email.html).toContain("agentId=a1");
+    expect(email.text).toContain("Maya: 6 completed reports");
   });
 
   it("renders an empty brief without throwing or inventing activity", () => {
@@ -258,6 +292,8 @@ describe("morning brief email", () => {
     expect(email.html).not.toContain("didn't run");
     expect(email.text).not.toContain("Needs you");
     expect(email.html).not.toContain("Hasn&#39;t reported");
+    expect(email.text).not.toContain("Done overnight");
+    expect(email.html).not.toContain("Done overnight");
   });
 
   it("confirms only an accepted Resend receipt", async () => {

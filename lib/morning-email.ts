@@ -11,6 +11,7 @@ import { validTimeZone, zonedParts } from "./zoned-time";
 export type MorningEmailStatus = "sent" | "not_configured" | "unconfirmed";
 
 const ITEM_CAP = 5;
+const DONE_HIGHLIGHT_CAP = 5;
 const SUMMARY_LIMIT = 120;
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 const cleanLabel = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 160);
@@ -95,6 +96,46 @@ function silenceMeta(item: MorningBriefSilence) {
   return item.agentName;
 }
 
+function overnightAgentKey(item: Pick<MorningBriefItem, "agentId" | "agentName">) {
+  return item.agentId ?? `name:${item.agentName}`;
+}
+
+function newestFirst(items: MorningBriefItem[]) {
+  return [...items].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || a.id.localeCompare(b.id));
+}
+
+// Pick a short, representative teaser of overnight completions. When several
+// agents reported, take turns so one noisy agent cannot hide the others, then
+// show the chosen items newest-first.
+export function selectOvernightHighlights(items: MorningBriefItem[], cap = DONE_HIGHLIGHT_CAP) {
+  const ordered = newestFirst(items);
+  if (ordered.length <= cap) return ordered;
+  const groups = new Map<string, MorningBriefItem[]>();
+  const agentOrder: string[] = [];
+  for (const item of ordered) {
+    const key = overnightAgentKey(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else {
+      groups.set(key, [item]);
+      agentOrder.push(key);
+    }
+  }
+  const picked: MorningBriefItem[] = [];
+  for (let round = 0; picked.length < cap; round += 1) {
+    let added = false;
+    for (const key of agentOrder) {
+      const item = groups.get(key)?.[round];
+      if (!item) continue;
+      picked.push(item);
+      added = true;
+      if (picked.length >= cap) break;
+    }
+    if (!added) break;
+  }
+  return newestFirst(picked);
+}
+
 export function buildMorningBriefEmail(input: {
   workspaceId: string;
   workspaceName: string;
@@ -114,20 +155,25 @@ export function buildMorningBriefEmail(input: {
   const olderParts = olderOpenParts(input.brief);
   const olderCount = morningBriefOlderOpenCount(input.brief);
   const doneItems = input.brief.doneItems ?? [];
-  const showDoneSummaries = input.brief.doneCount > 0 && input.brief.doneCount <= ITEM_CAP && doneItems.length > 0;
+  const doneHighlights = selectOvernightHighlights(doneItems);
+  const doneOverflow = Math.max(0, input.brief.doneCount - doneHighlights.length);
 
   const actionUrl = (id: string) => digestUrl(input.origin, "/feed", input.workspaceId, { action: id });
   const overflowUrl = (extra: Record<string, string>) => digestUrl(input.origin, "/feed", input.workspaceId, extra);
+  const doneOverflowUrl = overflowUrl({ status: "completed", from: input.brief.since });
   const doneGroupUrl = (group: MorningBriefDoneGroup) => digestUrl(input.origin, "/feed", input.workspaceId, {
     ...(group.agentId ? { agentId: group.agentId } : { agent: group.agentName }),
     status: "completed",
     from: input.brief.since,
   });
+  const doneOverflowLabel = (count: number) => `View ${count} more in feed`;
 
   const textItem = (meta: string, summary: string, url: string) => `- ${meta}\n  ${oneLineSummary(summary)}\n  ${url}`;
-  const textSection = (title: string, rows: string[], overflow?: { count: number; url: string }) => {
+  const textSection = (title: string, rows: string[], overflow?: { count: number; url: string; label?: string }) => {
     if (!rows.length) return null;
-    const extra = overflow && overflow.count > 0 ? `\n+ ${overflow.count} more in feed\n  ${overflow.url}` : "";
+    const extra = overflow && overflow.count > 0
+      ? `\n${overflow.label ?? `+ ${overflow.count} more in feed`}\n  ${overflow.url}`
+      : "";
     return `${title}\n${rows.join("\n")}${extra}`;
   };
 
@@ -136,7 +182,6 @@ export function buildMorningBriefEmail(input: {
   const failedShown = capped(overnightFailed);
   const waitingShown = capped(overnightWaiting);
   const silenceShown = capped(input.brief.hasntReported);
-  const doneShown = capped(doneItems);
 
   const textSections = [
     `${workspace} morning brief`,
@@ -151,8 +196,10 @@ export function buildMorningBriefEmail(input: {
       count: failedShown.extra, url: overflowUrl({ status: "failed", from: input.brief.since }),
     }),
     input.brief.doneCount
-      ? showDoneSummaries
-        ? textSection("Done overnight", doneShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
+      ? doneHighlights.length
+        ? textSection("Done overnight", doneHighlights.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
+          count: doneOverflow, url: doneOverflowUrl, label: doneOverflowLabel(doneOverflow),
+        })
         : `Done overnight\n${input.brief.done.map(group => `- ${group.agentName}: ${countLabel(group.count, "completed report")}\n  ${doneGroupUrl(group)}`).join("\n")}`
       : null,
     textSection("Waiting overnight", waitingShown.shown.map(item => textItem(itemMeta(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
@@ -168,17 +215,19 @@ export function buildMorningBriefEmail(input: {
   const htmlRow = (agentName: string, detail: string, summary: string, url: string) =>
     `<div style="border-top:1px solid #e8e5dd;padding:12px 0"><p style="margin:0;font-size:13px;line-height:1.4;color:#75736c"><strong style="color:#20201d;font-weight:bold">${escapeHtml(agentName)}</strong>${detail ? escapeHtml(` · ${detail}`) : ""}</p><p style="margin:4px 0 0;font-size:15px;line-height:1.45;color:#20201d">${escapeHtml(oneLineSummary(summary))} ${viewLink(url)}</p></div>`;
 
-  const htmlSection = (title: string, rows: string[], overflow?: { count: number; url: string }) => {
+  const htmlSection = (title: string, rows: string[], overflow?: { count: number; url: string; label?: string }) => {
     if (!rows.length) return "";
     const extra = overflow && overflow.count > 0
-      ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.4"><a href="${escapeHtml(overflow.url)}" style="color:#b64224;text-decoration:underline">+ ${overflow.count} more in feed</a></p>`
+      ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.4"><a href="${escapeHtml(overflow.url)}" style="color:#b64224;text-decoration:underline">${escapeHtml(overflow.label ?? `+ ${overflow.count} more in feed`)}</a></p>`
       : "";
     return `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 4px;color:#20201d">${escapeHtml(title)}</h2>${rows.join("")}${extra}`;
   };
 
   const doneHtml = input.brief.doneCount
-    ? showDoneSummaries
-      ? htmlSection("Done overnight", doneShown.shown.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))))
+    ? doneHighlights.length
+      ? htmlSection("Done overnight", doneHighlights.map(item => htmlRow(item.agentName, itemDetail(item, input.brief.timeZone, now), item.summary, actionUrl(item.id))), {
+        count: doneOverflow, url: doneOverflowUrl, label: doneOverflowLabel(doneOverflow),
+      })
       : `<h2 style="font-size:16px;line-height:1.3;margin:24px 0 8px;color:#20201d">Done overnight</h2><ul style="margin:0;padding-left:18px;line-height:1.6;color:#20201d">${input.brief.done.map(group => `<li>${escapeHtml(group.agentName)}: <a href="${escapeHtml(doneGroupUrl(group))}" style="color:#b64224;text-decoration:underline">${escapeHtml(countLabel(group.count, "completed report"))}</a></li>`).join("")}</ul>`
     : "";
 
