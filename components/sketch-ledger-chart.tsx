@@ -3,11 +3,13 @@
 import { useEffect, useRef } from "react";
 import rough from "roughjs";
 import { agentColor } from "@/lib/agent-colors";
-import { chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
+import { agentSwatchOptions, chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
 import { ledgerAgentKey } from "@/lib/ledger";
 
 type AgentCount = { id?: string | null; name: string; count: number };
 type Day = { key: string; weekday: string; dateLabel: string; count: number; agents: AgentCount[] };
+
+const legendSketch = rough.generator();
 
 export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; agents: AgentCount[]; periodLabel: string }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -72,6 +74,11 @@ export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; 
 
   return <div className="sketch-ledger-chart">
     <svg ref={svgRef} viewBox="0 18 350 215" role="img" aria-label={`Hand-drawn completed actions by agent and day from ${periodLabel}`} />
-    <div className="sketch-chart-legend">{agents.map((agent, index) => <span key={ledgerAgentKey(agent.id, agent.name)}><i aria-hidden="true" style={{ background:agentColor(index) }} />{agent.name}</span>)}</div>
+    <div className="sketch-chart-legend">{agents.map((agent, index) => {
+      const paths = legendSketch.toPaths(legendSketch.rectangle(1, 1, 14, 14, agentSwatchOptions(agentColor(index), 900 + index)));
+      return <span key={ledgerAgentKey(agent.id, agent.name)}><svg viewBox="0 0 16 16" aria-hidden="true">
+        {paths.map(path => <path key={path.stroke} d={path.d} stroke={path.stroke} strokeWidth={path.strokeWidth} fill={path.fill} />)}
+      </svg>{agent.name}</span>;
+    })}</div>
   </div>;
 }

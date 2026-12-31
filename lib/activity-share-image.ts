@@ -29,7 +29,7 @@ export function drawActivityImage(context: CanvasRenderingContext2D, data: Activ
   context.fillText(`${data.activeAgents}`, 60, 432);
   context.fillText(`${data.currentStreak} ${data.currentStreak === 1 ? "day" : "days"}`, 290, 432);
   context.fillStyle = labelInk;
-  context.font = `24px ${display}`;
+  context.font = `24px ${sans}`;
   context.fillText("active agents", 60, 459);
   context.fillText("current streak", 290, 459);
 

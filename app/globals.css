@@ -188,7 +188,7 @@ footer { border-top:1px solid var(--line); width:min(1060px,calc(100% - 40px)); 
 .sketch-ledger-chart .sketch-date { fill: #403e37; font-size: 14px; }
 .sketch-chart-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; padding: 0 8px; color: #292722; }
 .sketch-chart-legend span { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
-.sketch-chart-legend i { flex: none; width: 11px; height: 10px; border: 1px solid #34322d; }
+.sketch-chart-legend svg { flex: none; width: 13px; height: 13px; }
 .share-preview-recap { font-family:var(--font-display); background-color:#fffef9; background-image:linear-gradient(#eeece5 1px,transparent 1px),linear-gradient(90deg,#f3ead2 1px,transparent 1px); background-size:18px 18px; }.share-preview-recap h3,.share-preview-recap>strong,.share-preview-recap>p,.share-preview-recap .share-preview-brand { font-family:var(--font-display); }.share-preview-recap h3 { font-weight:700; letter-spacing:-1px; }.share-preview-recap .share-mini-bars { border-bottom:2px solid #34322d; }.share-preview-recap .share-stacked-bar u { border-width:0 1px; border-style:solid; }.share-preview-recap .share-chart-legend span { font-family:var(--font-display); font-size:9px; }
 .brand strong { font-size:23px; white-space:nowrap; }
 @media (max-width:900px) { .brand strong { font-size:18px; } }

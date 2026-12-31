@@ -6,7 +6,7 @@ import { Download, Share2, X } from "lucide-react";
 import rough from "roughjs";
 import type { Drawable } from "roughjs/bin/core";
 import { agentColor } from "@/lib/agent-colors";
-import { chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
+import { agentSwatchOptions, chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
 import { SHARE_SITE_LABEL, shareCardSnapshot, shareSetupUrl, shareSummary, type ShareCardData } from "@/lib/share-card";
 import { drawActivityImage } from "@/lib/activity-share-image";
 import { fitShareText, recapShareSeries } from "@/lib/share-layout";
@@ -180,7 +180,8 @@ function renderPng(data: ShareCardData) {
     context.font = `600 14px ${sans}`;
     const legendWidth = canvas.width - 58 - chartX;
     const agentsPerRow = 4;
-    const labelOffset = 15;
+    const swatchSize = 16;
+    const labelOffset = swatchSize + 4;
     const entryGap = 10;
     for (let start = 0; start < series.agents.length; start += agentsPerRow) {
       const row = series.agents.slice(start, start + agentsPerRow);
@@ -194,11 +195,7 @@ function renderPng(data: ShareCardData) {
       let legendX = chartX;
       row.forEach((agent, index) => {
         const labelWidth = Math.min(labelWidths[index], maxLabelWidth);
-        context.fillStyle = agentColor(start + index);
-        context.fillRect(legendX, legendY - 5, 10, 10);
-        context.strokeStyle = chartSketch.stroke;
-        context.lineWidth = 1;
-        context.strokeRect(legendX, legendY - 5, 10, 10);
+        sketch.rectangle(legendX, legendY - swatchSize / 2, swatchSize, swatchSize, agentSwatchOptions(agentColor(start + index), 900 + start + index));
         context.fillStyle = "#20201d";
         clippedText(agent.name, legendX + labelOffset, legendY + 4, labelWidth);
         legendX += labelOffset + labelWidth + entryGap;

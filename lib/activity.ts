@@ -1,14 +1,13 @@
 import { createDayKeyFormatter, dayKey, keyDate, shiftDayKey, validatedTimeZone, type LedgerAction } from "./ledger";
 
 export const ACTIVITY_DAYS = 28;
-// Fixed bands, shared by the interactive matrix and exported image. Sage is the
-// existing positive accent; lighter bands mix it with the existing paper color.
+// Fixed bands and hatch colors shared by the interactive matrix and exported image.
 export const ACTIVITY_BANDS = [
   { min: 0, label: "0", color: "#e8e5dd" },
-  { min: 1, label: "1–4", color: "#c6d3c5" },
-  { min: 5, label: "5–9", color: "#a1b3a3" },
-  { min: 10, label: "10–19", color: "#819b86" },
-  { min: 20, label: "20+", color: "#617a67" },
+  { min: 1, label: "1–4", color: "#a4b5a3" },
+  { min: 5, label: "5–9", color: "#758f78" },
+  { min: 10, label: "10–19", color: "#4f7256" },
+  { min: 20, label: "20+", color: "#294b33" },
 ] as const;
 
 export type ActivityDay = { key: string; dateLabel: string; count: number };

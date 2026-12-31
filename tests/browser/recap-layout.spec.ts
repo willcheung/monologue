@@ -71,9 +71,14 @@ test("homepage chart labels and swatches stay legible at 320px", async ({ page }
 
   const bands = activity.getByRole("group", { name: "Completed actions per day" });
   await expect(bands.locator("svg")).toHaveCount(5);
-  const fills = bands.locator('svg path[stroke="none"]');
-  await expect(fills).toHaveCount(5);
-  expect(new Set(await fills.evaluateAll(paths => paths.map(path => path.getAttribute("fill")))).size).toBe(5);
+  const zeroSwatch = bands.locator("svg").first();
+  await expect(zeroSwatch.locator('path[stroke="none"]')).toHaveCount(1);
+  const hatches = bands.locator('.activity-legend-bands > span:not(:first-child) svg g > path:first-child');
+  await expect(hatches).toHaveCount(4);
+  const hatchColors = await hatches.evaluateAll(paths => paths.map(path => path.getAttribute("stroke")));
+  expect(new Set(hatchColors).size).toBe(4);
+  expect(hatchColors).not.toContain("none");
+  expect(await hatches.evaluateAll(paths => paths.every(path => path.getAttribute("fill") === "none" && /^M.*M/.test(path.getAttribute("d") ?? "")))).toBe(true);
   expect(await bands.locator(".activity-legend-bands > span").evaluateAll(items => items.every(item => {
     const swatch = item.querySelector("svg")!.getBoundingClientRect();
     const label = document.createRange();
