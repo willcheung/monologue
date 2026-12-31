@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { feedHref } from "@/lib/feed-query";
@@ -16,16 +16,17 @@ function BriefItem({ item, queryString, basePath, busy, onClear }: {
   busy: boolean; onClear: () => void;
 }) {
   const summaryId = useId();
+  const attribution = [item.agentName, item.reportedByUser?.name].filter(Boolean).join(" · ");
   return <li className="morning-brief-item morning-brief-open-item">
     <div className="morning-brief-copy">
       <p className="morning-brief-summary" id={summaryId}>{item.summary}</p>
       <p className="morning-brief-meta">
-        {item.agentName}{item.reportedByUser?.name ? ` · ${item.reportedByUser.name}` : ""} · {item.system}
+        {attribution} · {item.system}
         {isReceiptLink(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Open receipt</a>}
       </p>
     </div>
     <div className="morning-brief-actions">
-      <Link href={briefActionHref(basePath, queryString, item.id)} prefetch={false} scroll={false} aria-label={`View: ${item.summary}`}>View</Link>
+      <Link href={briefActionHref(basePath, queryString, item.id)} prefetch={false} scroll={false} aria-label={`View: ${item.summary} (${attribution})`}>View</Link>
       <button type="button" aria-disabled={busy} aria-describedby={summaryId} onClick={onClear}>Clear</button>
     </div>
   </li>;
@@ -140,6 +141,42 @@ function subscribeToDemoStorage(listener: () => void) {
 
 const ignoreStorage = () => () => {};
 
+const PENDING_CLEAR_TTL = 2 * 60 * 1000;
+type PendingClears = Map<string, number>;
+
+function pendingClearKey(workspaceId: string) {
+  return `monologue:morning-brief:pending-clears:${workspaceId}`;
+}
+
+function readPendingClears(key: string): PendingClears {
+  try {
+    const entries: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? "[]");
+    const now = Date.now();
+    const pending: PendingClears = new Map();
+    if (Array.isArray(entries)) {
+      for (const entry of entries) {
+        if (!Array.isArray(entry)) continue;
+        const [id, timestamp] = entry;
+        if (typeof id === "string" && typeof timestamp === "number" && timestamp <= now && timestamp > now - PENDING_CLEAR_TTL) {
+          pending.set(id, timestamp);
+        }
+      }
+    }
+    return pending;
+  } catch {
+    return new Map();
+  }
+}
+
+function writePendingClears(key: string, pending: PendingClears) {
+  try {
+    if (pending.size) window.sessionStorage.setItem(key, JSON.stringify([...pending]));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // The in-memory mask still works if storage is unavailable.
+  }
+}
+
 const EMPTY_BRIEF: MorningBrief = {
   since: "", timeZone: "UTC", needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
 };
@@ -151,6 +188,8 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
   const router = useRouter();
   const [localized, setLocalized] = useState<MorningBrief>();
   const [clearedIds, setClearedIds] = useState<Map<string, "pending" | "saved">>(() => new Map());
+  const [previousSeed, setPreviousSeed] = useState(seed);
+  const recoveredWorkspace = useRef<string>(null);
   const [demoSaveFailed, setDemoSaveFailed] = useState(false);
   const [pausedAgents, setPausedAgents] = useState<string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -163,13 +202,63 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
   const openBrief = seed ?? EMPTY_BRIEF;
   const brief = localized ?? openBrief;
 
-  // Open items have no timezone cutoff. Use the latest server seed for them,
-  // while the localized window stays visible until the browser fetch completes.
-  if (!demoMode && clearedIds.size > 0) {
-    const openIds = new Set([...openBrief.needsYou, ...openBrief.failed, ...openBrief.waiting].map(item => item.id));
-    const remaining = new Map([...clearedIds].filter(([id, state]) => state === "pending" || openIds.has(id)));
-    if (remaining.size !== clearedIds.size) setClearedIds(remaining);
+  // Once a clear is confirmed, the next seed is authoritative, even if it
+  // already shows the item reopened by another client.
+  if (!demoMode && seed !== previousSeed) {
+    setPreviousSeed(seed);
+    setClearedIds(current => new Map([...current].filter(([, state]) => state === "pending")));
   }
+
+  const submitClears = useCallback(async (pending: PendingClears) => {
+    const key = pendingClearKey(workspaceId);
+    let leavingPage = false;
+    const markLeavingPage = () => { leavingPage = true; };
+    window.addEventListener("beforeunload", markLeavingPage);
+    window.addEventListener("pagehide", markLeavingPage);
+    setClearedIds(current => {
+      const next = new Map(current);
+      for (const id of pending.keys()) next.set(id, "pending");
+      return next;
+    });
+    const results = await Promise.all([...pending].map(async ([id, timestamp]) => {
+      const response = await fetch(`/api/actions/${encodeURIComponent(id)}/triage`, {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
+        body: JSON.stringify({ state: "dismissed", onlyIfOpen: true }),
+      }).catch(() => null);
+      const saved = response?.ok ?? false;
+
+      // A fetch rejected during unload may still commit. Let the next page
+      // retry it if the original page never received a confirmation.
+      if (response || !leavingPage) {
+        const stored = readPendingClears(key);
+        if (stored.get(id) === timestamp) stored.delete(id);
+        writePendingClears(key, stored);
+      }
+      setClearedIds(current => {
+        const next = new Map(current);
+        if (saved) next.set(id, "saved");
+        else next.delete(id);
+        return next;
+      });
+      return saved;
+    }));
+    window.removeEventListener("beforeunload", markLeavingPage);
+    window.removeEventListener("pagehide", markLeavingPage);
+    const failed = results.filter(saved => !saved).length;
+    if (failed < pending.size) router.refresh();
+    return failed;
+  }, [router, workspaceId]);
+
+  useEffect(() => {
+    if (demoMode || recoveredWorkspace.current === workspaceId) return;
+    recoveredWorkspace.current = workspaceId;
+    const key = pendingClearKey(workspaceId);
+    const pending = readPendingClears(key);
+    writePendingClears(key, pending);
+    if (pending.size) queueMicrotask(() => void submitClears(pending));
+  }, [demoMode, submitClears, workspaceId]);
 
   useEffect(() => {
     if (demoMode || !seed) return;
@@ -185,12 +274,8 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
   }, [demoMode, seed, workspaceId]);
 
   async function clearItems(ids: string[]) {
-    setClearedIds(current => {
-      const next = new Map(current);
-      for (const id of ids) next.set(id, demoMode ? "saved" : "pending");
-      return next;
-    });
     if (demoMode) {
+      setClearedIds(current => new Map([...current, ...ids.map(id => [id, "saved"] as const)]));
       try {
         const next = new Set([...demoClearedIds(readDemoStorage()), ...clearedIds.keys(), ...ids]);
         window.localStorage.setItem(DEMO_CLEARED_KEY, JSON.stringify([...next]));
@@ -201,30 +286,11 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
       return 0;
     }
 
-    const results = await Promise.all(ids.map(async id => {
-      try {
-        const response = await fetch(`/api/actions/${encodeURIComponent(id)}/triage`, {
-          method: "POST",
-          keepalive: true,
-          headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
-          body: JSON.stringify({ state: "dismissed", onlyIfOpen: true }),
-        });
-        return { id, saved: response.ok };
-      } catch {
-        return { id, saved: false };
-      }
-    }));
-    setClearedIds(current => {
-      const next = new Map(current);
-      for (const { id, saved } of results) {
-        if (saved) next.set(id, "saved");
-        else next.delete(id);
-      }
-      return next;
-    });
-    const failed = results.filter(result => !result.saved).length;
-    if (failed < ids.length) router.refresh();
-    return failed;
+    const timestamp = Date.now();
+    const pending = new Map(ids.map(id => [id, timestamp]));
+    const key = pendingClearKey(workspaceId);
+    writePendingClears(key, new Map([...readPendingClears(key), ...pending]));
+    return submitClears(pending);
   }
 
   const visible = (items: MorningBriefItem[]) => items.filter(item => !clearedIds.has(item.id) && !storedIds.has(item.id));
@@ -243,7 +309,7 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
     <BriefGroup title="Needs you" items={visible(openBrief.needsYou)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
     <BriefGroup title="Failed" items={visible(openBrief.failed)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
     <BriefGroup title="Waiting elsewhere" items={visible(openBrief.waiting)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
-    <SilenceGroup items={(brief.hasntReported ?? []).filter(item => !pausedAgents.includes(item.agentId))} workspaceId={workspaceId} demoMode={demoMode} basePath={basePath} onPause={agentId => setPausedAgents(current => [...current, agentId])} />
+    <SilenceGroup items={openBrief.hasntReported.filter(item => !pausedAgents.includes(item.agentId))} workspaceId={workspaceId} demoMode={demoMode} basePath={basePath} onPause={agentId => setPausedAgents(current => [...current, agentId])} />
     <section className="morning-brief-group">
       <h3>Done</h3>
       {brief.doneCount === 0

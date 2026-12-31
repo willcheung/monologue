@@ -8,7 +8,8 @@ test("empty feeds keep the setup state and skip the morning brief", async ({ pag
 });
 
 test("the morning brief clears rows and sections, restores failed clears, and keeps receipts after reload", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Morning brief " + testInfo.project.name);
+  const agentName = "Morning brief " + testInfo.project.name;
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
   const reports = [
     { verb: "Asked", summary: "Need approval to refund the customer.", category: "finance", status: "pending", attention: "needs_you", system: "Stripe", externalId: "brief-needs", url: "https://example.test/refund" },
     { verb: "Sent", summary: "Failed to send the launch note.", category: "communication", status: "failed", system: "Email", externalId: "brief-failed" },
@@ -35,7 +36,7 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
   await expect(page.getByRole("link", { name: "Open items" })).toBeVisible();
 
   const needs = brief.locator(".morning-brief-item").filter({ hasText: "Need approval to refund the customer." });
-  await needs.getByRole("link", { name: "View: Need approval to refund the customer.", exact: true }).click();
+  await needs.getByRole("link", { name: `View: Need approval to refund the customer. (${agentName} · Alex)`, exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Action details" })).toHaveCount(0);
@@ -81,72 +82,113 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
   await expect(page.locator(".timeline-event").filter({ hasText: "Need approval to refund the customer." })).toHaveCount(0);
 });
 
-test("Clear all sends every triage request before any response and survives a reload during the batch", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Concurrent brief clears " + testInfo.project.name);
-  const paths = new Set<string>();
-  for (const summary of ["Could not send the invoice.", "Could not send the receipt."]) {
+for (const button of ["Clear", "Clear all"]) {
+  test(`${button} keeps rows hidden across a reload before the writes commit`, async ({ page, baseURL }, testInfo) => {
+    const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, `${button} before reload ${testInfo.project.name}`);
+    const summaries = button === "Clear" ? ["Could not send the invoice."] : ["Could not send the invoice.", "Could not send the receipt."];
+    const requests = new Map<string, number>();
+    for (const summary of summaries) {
+      const created = await page.request.post("/api/actions", {
+        headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
+      });
+      expect(created.status()).toBe(201);
+      requests.set(`/api/actions/${(await created.json()).id}/triage`, 0);
+    }
+
+    let releaseWrites!: () => void;
+    const allowWrites = new Promise<void>(resolve => { releaseWrites = resolve; });
+    await page.route(url => requests.has(url.pathname), async route => {
+      const path = new URL(route.request().url()).pathname;
+      requests.set(path, requests.get(path)! + 1);
+      await allowWrites;
+      await route.continue();
+    });
+
+    await page.goto("/feed?workspaceId=" + workspaceId);
+    const brief = page.getByRole("region", { name: "Morning brief" });
+    const failed = brief.getByRole("region", { name: "Failed", exact: true });
+    const timeline = page.locator(".timeline-event").filter({ hasText: "Could not send" });
+    const dismissed = timeline.getByText("dismissed", { exact: true });
+    try {
+      await failed.getByRole("button", { name: button, exact: true }).click();
+      // All writes must be sent before any are allowed to reach the database.
+      await expect.poll(() => [...requests.values()]).toEqual(summaries.map(() => 1));
+      await expect(failed).toHaveCount(0);
+      await page.reload();
+      await expect.poll(() => [...requests.values()]).toEqual(summaries.map(() => 2));
+      await expect(timeline).toHaveCount(summaries.length);
+      await expect(dismissed).toHaveCount(0);
+      await expect(failed).toHaveCount(0);
+    } finally {
+      releaseWrites();
+    }
+    await expect(dismissed).toHaveCount(summaries.length);
+    await page.reload();
+    await expect(failed).toHaveCount(0);
+    await expect(dismissed).toHaveCount(summaries.length);
+  });
+}
+
+test("a row reopened during Clear all reappears in the next seed after confirmation", async ({ page, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Reopened brief row " + testInfo.project.name);
+  const summary = "Could not send the reminder.";
+  async function report(summary: string, status: "failed" | "completed" = "failed") {
     const created = await page.request.post("/api/actions", {
-      headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
+      headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status, system: "Email" },
     });
     expect(created.status()).toBe(201);
-    paths.add(`/api/actions/${(await created.json()).id}/triage`);
+    return (await created.json()).id as string;
   }
+  const reopenPath = `/api/actions/${await report(summary)}/triage`;
+  const otherPath = `/api/actions/${await report("Could not send the update.")}/triage`;
 
-  const saved = new Set<string>();
-  let releaseResponses!: () => void;
-  const allowResponses = new Promise<void>(resolve => { releaseResponses = resolve; });
-  await page.route(url => paths.has(url.pathname), async route => {
+  let firstSaved = false;
+  let otherSent = false;
+  let releaseBatch!: () => void;
+  const allowBatch = new Promise<void>(resolve => { releaseBatch = resolve; });
+  await page.route(reopenPath, async route => {
     const response = await route.fetch();
-    if (response.ok()) saved.add(new URL(route.request().url()).pathname);
-    await allowResponses;
+    firstSaved = response.ok();
+    await allowBatch;
     await route.fulfill({ response });
+  });
+  await page.route(otherPath, async route => {
+    otherSent = true;
+    await allowBatch;
+    await route.continue();
   });
 
   await page.goto("/feed?workspaceId=" + workspaceId);
   const brief = page.getByRole("region", { name: "Morning brief" });
   const failed = brief.getByRole("region", { name: "Failed", exact: true });
+  const row = brief.getByText(summary, { exact: true });
   try {
     await failed.getByRole("button", { name: "Clear all" }).click();
-    await expect(brief.getByRole("heading", { name: "Morning brief" })).toBeFocused();
-    // Both writes must reach the server before the client receives either response.
-    await expect.poll(() => saved.size).toBe(paths.size);
-    await page.reload();
-    await expect(failed).toHaveCount(0);
-    await expect(page.locator(".timeline-event").filter({ hasText: "Could not send" })).toHaveCount(2);
+    await expect.poll(() => firstSaved && otherSent).toBe(true);
+
+    const reopened = await page.request.post(reopenPath, {
+      headers: { origin: baseURL!, "x-monologue-workspace": workspaceId }, data: { state: null },
+    });
+    expect(reopened.ok()).toBe(true);
+    const freshReport = "Sent a new confirmation.";
+    await report(freshReport, "completed");
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(page.locator(".timeline-event").filter({ hasText: freshReport })).toBeVisible();
+    await expect(row).toHaveCount(0);
   } finally {
-    releaseResponses();
+    releaseBatch();
   }
-});
 
-test("a cleared row can reappear after undo and an in-place refresh", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Reopened brief row " + testInfo.project.name);
-  const summary = "Could not send the reminder.";
-  const created = await page.request.post("/api/actions", {
-    headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
-  });
-  expect(created.status()).toBe(201);
-  const { id } = await created.json();
-
-  await page.goto("/feed?workspaceId=" + workspaceId);
-  const brief = page.getByRole("region", { name: "Morning brief" });
-  const row = brief.locator(".morning-brief-item").filter({ hasText: summary });
-  await row.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(page.locator(".timeline-event").getByText("dismissed", { exact: true })).toBeVisible();
-  await expect(row).toHaveCount(0);
-
-  const reopened = await page.request.post(`/api/actions/${id}/triage`, {
-    headers: { origin: baseURL!, "x-monologue-workspace": workspaceId }, data: { state: null },
-  });
-  expect(reopened.ok()).toBe(true);
-  await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(row).toBeVisible();
+  await expect(failed.getByText("Could not send the update.")).toHaveCount(0);
 });
 
 test.describe("localized brief", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
 
   test("keeps localized amounts visible while fetching a new window", async ({ page, baseURL }, testInfo) => {
-    const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Localized brief " + testInfo.project.name);
+    const agentName = "Localized brief " + testInfo.project.name;
+    const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
     const summary = "Could not send the localized report.";
     const created = await page.request.post("/api/actions", {
       headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
@@ -174,7 +216,7 @@ test.describe("localized brief", () => {
     try {
       await expect(amount).toHaveText("Reported amounts: $12.00");
       delayRefresh = true;
-      await brief.getByRole("link", { name: `View: ${summary}`, exact: true }).click();
+      await brief.getByRole("link", { name: `View: ${summary} (${agentName} · Alex)`, exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
       await expect.poll(() => refreshRequests).toBeGreaterThan(0);
       await expect(amount).toHaveText("Reported amounts: $12.00");
@@ -183,10 +225,50 @@ test.describe("localized brief", () => {
     }
     await expect(amount).toHaveText("Reported amounts: $24.00");
   });
+
+  test("pausing a watch updates the morning brief even when the localized refresh fails", async ({ page, baseURL }, testInfo) => {
+    const agentName = "Silence watch " + testInfo.project.name;
+    const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
+    const created = await page.request.post("/api/actions", {
+      headers, data: { agentName, verb: "Reviewed", summary: "Reviewed yesterday's notes.", category: "other", status: "completed", system: "Notes", occurredAt: new Date(Date.now() - 7 * 86_400_000).toISOString() },
+    });
+    expect(created.status()).toBe(201);
+    await page.goto("/agents?workspaceId=" + workspaceId);
+    await page.getByRole("link", { name: agentName, exact: true }).click();
+    await page.getByLabel("Schedule").selectOption("daily");
+    await page.getByLabel("Should report by").selectOption("2");
+    await page.getByRole("button", { name: "Save schedule" }).click();
+    await expect(page.getByRole("status")).toContainText("Schedule saved");
+
+    let pauseRequested = false;
+    const localizedBrief = (url: URL) => url.pathname === "/api/feed" && url.searchParams.get("view") === "brief";
+    await page.route(localizedBrief, async route => {
+      if (pauseRequested) {
+        await route.fulfill({ status: 500 });
+        return;
+      }
+      const response = await route.fetch();
+      const brief = await response.json();
+      await route.fulfill({ response, json: { ...brief, reportedAmounts: [{ currency: "USD", total: 12, label: "$12.00" }] } });
+    });
+
+    await page.goto("/feed?workspaceId=" + workspaceId);
+    const brief = page.getByRole("region", { name: "Morning brief" });
+    await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toBeVisible();
+    await expect(brief.getByText(new RegExp(`${agentName} hasn't reported since`))).toBeVisible();
+    await expect(brief.getByText(/didn't run/)).toHaveCount(0);
+    await expect(brief.getByText("Reported amounts: $12.00")).toBeVisible();
+    pauseRequested = true;
+    const refresh = page.waitForResponse(response => localizedBrief(new URL(response.url())) && response.status() === 500);
+    await brief.getByRole("button", { name: "Pause watch" }).click();
+    await refresh;
+    await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toHaveCount(0);
+  });
 });
 
 test("morning brief rows keep long summaries compact alongside View and Clear", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Brief row layout " + testInfo.project.name);
+  const agentName = "Brief row layout " + testInfo.project.name;
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
   const summary = "Failed to send the launch note to every customer on the waitlist after the payment provider timed out twice. The scheduled follow-up also needs review.";
   const created = await page.request.post("/api/actions", {
     headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email", externalId: "brief-row-layout" },
@@ -197,7 +279,7 @@ test("morning brief rows keep long summaries compact alongside View and Clear", 
   const brief = page.getByRole("region", { name: "Morning brief" });
   const failed = brief.locator(".morning-brief-item").filter({ hasText: summary });
   const copy = failed.getByText(summary, { exact: true });
-  const view = failed.getByRole("link", { name: `View: ${summary}`, exact: true });
+  const view = failed.getByRole("link", { name: `View: ${summary} (${agentName} · Alex)`, exact: true });
   const clear = failed.getByRole("button", { name: "Clear", exact: true });
 
   for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
@@ -218,29 +300,6 @@ test("morning brief rows keep long summaries compact alongside View and Clear", 
     expect((await view.boundingBox())!.x).toBeGreaterThan(layout.right);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-});
-
-test("the morning brief lists watched agents that haven't reported and can pause the watch", async ({ page, baseURL }, testInfo) => {
-  const agentName = "Silence watch " + testInfo.project.name;
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);
-  const created = await page.request.post("/api/actions", {
-    headers, data: { agentName, verb: "Reviewed", summary: "Reviewed yesterday's notes.", category: "other", status: "completed", system: "Notes", occurredAt: "2026-12-10T10:10:00.000Z" },
-  });
-  expect(created.status()).toBe(201);
-  await page.goto("/agents?workspaceId=" + workspaceId);
-  await page.getByRole("link", { name: agentName, exact: true }).click();
-  await page.getByLabel("Schedule").selectOption("daily");
-  await page.getByLabel("Should report by").selectOption("2");
-  await page.getByRole("button", { name: "Save schedule" }).click();
-  await expect(page.getByRole("status")).toContainText("Schedule saved");
-
-  await page.goto("/feed?workspaceId=" + workspaceId);
-  const brief = page.getByRole("region", { name: "Morning brief" });
-  await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toBeVisible();
-  await expect(brief.getByText(new RegExp(`${agentName} hasn't reported since`))).toBeVisible();
-  await expect(brief.getByText(/didn't run/)).toHaveCount(0);
-  await brief.getByRole("button", { name: "Pause watch" }).click();
-  await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toHaveCount(0);
 });
 
 test("personal workspaces can open and save morning email settings", async ({ page }) => {
