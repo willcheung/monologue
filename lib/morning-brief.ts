@@ -1,4 +1,5 @@
-import { actionAgent, agentDisplayName, withAgentName } from "./agent-names";
+import type { Prisma } from "@prisma/client";
+import { actionAgent, actionAgentWithBotIdentity, agentDisplayName, privateAgentLabels, sharedGrokBotName, withAgentName } from "./agent-names";
 import type { WorkspaceFeedAccess } from "./billing-access";
 import { db } from "./db";
 import { isOpenItem } from "./constants";
@@ -26,6 +27,9 @@ export type MorningBriefDoneGroup = {
   agentId: string | null;
   agentName: string;
   count: number;
+  label?: string;
+  grokBotName?: string;
+  reportedAgentName?: string;
 };
 
 export type MorningBriefSilence = {
@@ -66,7 +70,8 @@ function briefItem(row: {
   id: string; agentId: string | null; agentName: string; summary: string; status: string;
   attention: string | null; triageState: string | null; system: string; url: string | null;
   occurredAt: Date; reportedByUser?: { name: string } | null;
-  agent: { name: string; displayName: string | null } | null;
+  agent: { name: string; displayName: string | null; grokBotIdentity?: string | null } | null;
+  metadata?: Prisma.JsonValue;
 }): MorningBriefItem {
   const named = withAgentName(row);
   return {
@@ -106,12 +111,35 @@ export function groupMorningBrief(input: {
   const waiting = visible.filter(row => row.status === "pending" && row.attention !== "needs_you").map(briefItem);
   const doneItems = input.completed.map(briefItem).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || a.id.localeCompare(b.id));
   const counts = new Map<string, MorningBriefDoneGroup>();
+  const reporters = new Map<string, string>();
+  const groupsPerName = new Map<string, number>();
+  const sharedAgentIds = new Set<string>();
   for (const row of input.completed) {
     const named = withAgentName(row);
-    const key = named.agentId ?? `name:${named.agentName}`;
+    const grokBotName = sharedGrokBotName(row);
+    if (grokBotName && named.agentId) sharedAgentIds.add(named.agentId);
+    const key = JSON.stringify([named.agentId, named.agentId ? null : named.agentName, grokBotName]);
     const current = counts.get(key);
     if (current) current.count += 1;
-    else counts.set(key, { agentId: named.agentId, agentName: named.agentName, count: 1 });
+    else {
+      const agentName = grokBotName || named.agentName;
+      counts.set(key, {
+        agentId: named.agentId, agentName, count: 1,
+        ...(grokBotName && { grokBotName }),
+        ...(!named.agentId && grokBotName && { reportedAgentName: named.agentName }),
+      });
+      groupsPerName.set(agentName, (groupsPerName.get(agentName) ?? 0) + 1);
+      if (named.reportedByUser?.name) reporters.set(key, named.reportedByUser.name);
+    }
+  }
+  const labels = privateAgentLabels([...counts].map(([id, group]) => ({
+    id, name: group.agentName,
+    person: (groupsPerName.get(group.agentName) ?? 0) > 1 ? reporters.get(id) : undefined,
+  })));
+  for (const [key, group] of counts) {
+    const label = labels.get(key);
+    if (label && label !== group.agentName) group.label = label;
+    if (group.grokBotName === undefined && (!group.agentId || sharedAgentIds.has(group.agentId))) group.grokBotName = "";
   }
   const totals = new Map<string, number>();
   for (const row of input.amounts) {
@@ -125,7 +153,7 @@ export function groupMorningBrief(input: {
     timeZone: input.timeZone,
     needsYou, failed, waiting,
     hasntReported: [],
-    done: [...counts.values()].sort((a, b) => b.count - a.count || a.agentName.localeCompare(b.agentName)),
+    done: [...counts.values()].sort((a, b) => b.count - a.count || (a.label ?? a.agentName).localeCompare(b.label ?? b.agentName)),
     doneItems,
     doneCount: input.completed.length,
     reportedAmounts: [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({
@@ -151,7 +179,7 @@ export async function loadMorningBrief(
     db.action.findMany({
       where: { AND: [access.where, { workspaceId, status: "completed", occurredAt: { gte: since } }] },
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: briefSelect,
+      select: { ...briefSelect, agent: actionAgentWithBotIdentity, metadata: true },
     }),
     db.action.findMany({
       where: { AND: [access.where, { workspaceId, occurredAt: { gte: since }, value: { not: null } }] },

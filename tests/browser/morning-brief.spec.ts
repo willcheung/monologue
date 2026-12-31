@@ -7,6 +7,83 @@ test("empty feeds keep the setup state and skip the morning brief", async ({ pag
   await expect(page.getByRole("region", { name: "Morning brief" })).toHaveCount(0);
 });
 
+test("Done counts open the matching completed timeline and sync the agent filter", async ({ page, baseURL }, testInfo) => {
+  const name = `Done drill-down ${testInfo.project.name}`;
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, name);
+  const reports = [
+    { summary: "CEO completed the weekly update", metadata: { grokBotName: "Monologue CEO" } },
+    { summary: "Billion completed the launch update", metadata: { grokBotName: "Billion" } },
+    { summary: "Published the distribution update", metadata: { grokBotName: "@willcheung X Distribution" } },
+    { summary: "The connected agent completed its own update" },
+    { summary: "CEO waiting for a reply", status: "pending", metadata: { grokBotName: "Monologue CEO" } },
+  ];
+  for (const report of reports) {
+    const response = await page.request.post("/api/actions", {
+      headers, data: { agentName: name, verb: "Updated", category: "communication", status: "completed", system: "Email", ...report },
+    });
+    expect(response.status()).toBe(201);
+  }
+  const regular = await page.request.post("/api/keys", {
+    headers: { origin: baseURL!, "x-monologue-workspace": workspaceId }, data: { name: "Regular Scout" },
+  });
+  expect(regular.status()).toBe(201);
+  const { key } = await regular.json();
+  const reported = await page.request.post("/api/actions", {
+    headers: { Authorization: `Bearer ${key.key}` },
+    data: { agentName: "Regular Scout", verb: "Sent", summary: "Scout sent the completed report", category: "communication", status: "completed", system: "Email" },
+  });
+  expect(reported.status()).toBe(201);
+
+  await page.goto(`/feed?workspaceId=${workspaceId}`);
+  const ceo = page.getByRole("link", { name: "Filter timeline to Monologue CEO: 1 completed" });
+  await ceo.getByText("1 completed").click();
+  await expect(page).toHaveURL(/grokBotName=Monologue\+CEO.*#timeline$/);
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline).toBeFocused();
+  await expect(timeline.locator(".timeline-event")).toHaveText([/CEO completed the weekly update/]);
+  await expect(timeline.locator(".timeline-event")).toContainText("Monologue CEO");
+  await expect(timeline.getByRole("link", { name: "Remove agent filter" })).toHaveText("Monologue CEO");
+  await expect(timeline.getByRole("link", { name: "Clear all filters" })).toBeInViewport();
+  await page.locator(".filter-menu summary").click();
+  await expect(page.getByRole("combobox", { name: "Agent", exact: true }).locator("option:checked")).toHaveText("Monologue CEO");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(timeline.locator(".timeline-event")).toHaveText([/CEO completed the weekly update/]);
+  await expect(page).toHaveURL(/grokBotName=Monologue\+CEO.*#timeline$/);
+  await ceo.press("Enter");
+  await expect(timeline).toBeFocused();
+
+  await page.getByRole("link", { name: "Filter timeline to @willcheung X Distribution: 1 completed" }).press("Enter");
+  await expect(page).toHaveURL(/grokBotName=%40willcheung\+X\+Distribution.*#timeline$/);
+  expect(new URL(page.url()).searchParams.get("grokBotName")).toBe("@willcheung X Distribution");
+  await expect(timeline.locator(".timeline-event")).toHaveText([/Published the distribution update/]);
+  await timeline.getByRole("link", { name: "Remove agent filter" }).press("Enter");
+  await expect(timeline).toBeFocused();
+  await expect(timeline.locator(".timeline-event")).toHaveCount(5);
+
+  await page.getByRole("link", { name: "Filter timeline to Regular Scout: 1 completed" }).press("Enter");
+  await expect(timeline.locator(".timeline-event")).toHaveText([/Scout sent the completed report/]);
+  expect(new URL(page.url()).searchParams.has("grokBotName")).toBe(false);
+
+  await page.getByRole("link", { name: `Filter timeline to ${name}: 1 completed` }).press("Enter");
+  await expect(timeline.locator(".timeline-event")).toHaveText([/The connected agent completed its own update/]);
+  await timeline.getByRole("link", { name: "Clear all filters" }).press("Enter");
+  await expect(timeline).toBeFocused();
+  await expect(timeline.locator(".timeline-event")).toHaveCount(6);
+  await expect(timeline.getByRole("link", { name: "Remove agent filter" })).toHaveCount(0);
+});
+
+test("the demo Done rows filter the sample timeline and clear in one click", async ({ page }) => {
+  await page.goto("/demo");
+  await page.getByRole("link", { name: "Filter timeline to Casey · Coding agent: 2 completed" }).getByText("2 completed").click();
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline).toBeFocused();
+  await expect(timeline.locator(".timeline-event")).toHaveCount(2);
+  await expect(timeline.getByRole("status")).toHaveText("Casey · Coding agent · 2 completed");
+  await timeline.getByRole("link", { name: "Clear filter" }).click();
+  await expect(timeline.locator(".timeline-event")).toHaveCount(12);
+  await expect(timeline).toBeFocused();
+});
+
 test("the morning brief clears rows and sections, restores failed clears, and keeps receipts after reload", async ({ page, baseURL }, testInfo) => {
   const agentName = "Morning brief " + testInfo.project.name;
   const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, agentName);

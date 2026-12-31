@@ -19,7 +19,7 @@ export async function requireWorkspacePage(
   const query = new URLSearchParams();
   if (workspaceId) query.set("workspaceId", workspaceId);
   for (const [key, value] of Object.entries(returnParams)) {
-    if (value) query.set(key, value);
+    if (value !== undefined) query.set(key, value);
   }
   const next = query.size ? `${path}?${query}` : path;
   redirect(`/sign-in?next=${encodeURIComponent(next)}`);

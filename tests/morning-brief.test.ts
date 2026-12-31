@@ -85,6 +85,25 @@ describe("morning brief grouping", () => {
     expect(isQuietMorningBrief({ ...brief, failed: [], waiting: [], needsYou: [], doneCount: 0, hasntReported: [] })).toBe(true);
   });
 
+  it("groups historical Grok reports by name within the shared agent and keeps dedicated profiles together", () => {
+    const grok = { name: "Grok Bot", displayName: null };
+    const completed = (id: string, grokBotName: string | null, overrides = {}) => row({
+      id, agent: grok, agentId: "shared", status: "completed", metadata: { grokBotName }, ...overrides,
+    });
+    const profile = { agentId: "profile", agent: { ...grok, displayName: "Current name", grokBotIdentity: "fixture" } };
+    const brief = groupMorningBrief({
+      since: new Date("2026-12-19T18:00:00Z"), timeZone: "UTC", openItems: [], amounts: [],
+      completed: [completed("a", " Monologue CEO "), completed("b", "Monologue CEO"), completed("c", "Billion"),
+        completed("d", null), completed("e", "Previous name", profile), completed("f", null, profile)],
+    });
+    expect(brief.done).toEqual([
+      { agentId: "profile", agentName: "Current name", count: 2 },
+      { agentId: "shared", agentName: "Monologue CEO", grokBotName: "Monologue CEO", count: 2 },
+      { agentId: "shared", agentName: "Billion", grokBotName: "Billion", count: 1 },
+      { agentId: "shared", agentName: "Grok Bot", grokBotName: "", count: 1 },
+    ]);
+  });
+
   it("builds an empty quiet brief when a workspace has no reports or watched agents", () => {
     const since = new Date("2026-12-19T18:00:00Z");
     const brief = groupMorningBrief({ since, timeZone: "UTC", openItems: [], completed: [], amounts: [] });
@@ -92,5 +111,19 @@ describe("morning brief grouping", () => {
       needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
     });
     expect(isQuietMorningBrief(brief)).toBe(true);
+  });
+
+  it("disambiguates Done rows for same-named agents and sub-bots", () => {
+    const since = new Date("2026-12-19T18:00:00Z");
+    const brief = groupMorningBrief({
+      since, timeZone: "UTC", openItems: [], amounts: [],
+      completed: [
+        row({ id: "one", agentId: "first", agent: { name: "Scout", displayName: null }, reportedByUser: { name: "Alex" }, status: "completed" }),
+        row({ id: "two", agentId: "second", agentName: "Cursor", reportedByUser: { name: "Maya" }, status: "completed", metadata: { grokBotName: "Scout" } }),
+      ],
+    });
+    expect(brief.done.map(group => [group.agentId, group.label])).toEqual([
+      ["first", "Scout · Alex"], ["second", "Scout · Maya"],
+    ]);
   });
 });

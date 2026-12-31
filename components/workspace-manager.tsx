@@ -88,7 +88,7 @@ export function WorkspaceManager({ workspace, members, invitations, owner, reser
       <span className="kicker">Free workspace</span>
       <h2>A small team, on us.</h2>
       <p>Up to three people, including the owner. Pending invitations reserve a place.</p>
-      <Link className="quiet-button" href={`/recap?workspaceId=${encodeURIComponent(workspace.id)}&briefing=weekly`}>Get my weekly briefing →</Link>
+      <Link className="quiet-button" href={`/recap?workspaceId=${encodeURIComponent(workspace.id)}&briefing=weekly#agent-recap`}>Use my agent to get this recap →</Link>
     </section>
   </div>;
 }

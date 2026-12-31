@@ -6,5 +6,5 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const query = new URLSearchParams();
   if (typeof params.workspaceId === "string") query.set("workspaceId", params.workspaceId);
-  redirect(`/recap${query.size ? `?${query}` : ""}#daily-report`);
+  redirect(`/recap${query.size ? `?${query}` : ""}`);
 }

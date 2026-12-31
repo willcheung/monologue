@@ -16,8 +16,9 @@ import { listFeedPage } from "@/lib/feed-page";
 import { feedFilters, feedHref, feedQuery } from "@/lib/feed-query";
 import { loadMorningBrief, workspaceHasVisibleActivity } from "@/lib/morning-brief";
 import { MorningBriefPanel } from "@/components/morning-brief";
+import { TimelineTarget } from "@/components/timeline-target";
 import { detailFields } from "@/lib/timeline";
-import { actionAgent, withAgentName } from "@/lib/agent-names";
+import { actionAgentWithBotIdentity, withFeedAgentName } from "@/lib/agent-names";
 import { db } from "@/lib/db";
 import { requireWorkspacePage } from "@/lib/workspace-page";
 
@@ -35,15 +36,15 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const actionId = single(raw.action);
   const weekly = single(raw.briefing) === "weekly";
   const context = await requireWorkspacePage("/feed", raw.workspaceId, weekly
-    ? { briefing: "weekly" } : { ...filters, open: undefined, action: actionId });
+    ? { briefing: "weekly" } : { ...filters, action: actionId });
   const workspaceId = context.workspace.id;
-  if (weekly) redirect(`/recap?workspaceId=${encodeURIComponent(workspaceId)}&briefing=weekly`);
+  if (weekly) redirect(`/recap?workspaceId=${encodeURIComponent(workspaceId)}&briefing=weekly#agent-recap`);
   const queryString = feedQuery(workspaceId, filters).toString();
   const access = await workspaceFeedAccess(workspaceId);
   const [page, detail] = await Promise.all([
     listFeedPage(workspaceId, filters, access),
     actionId ? db.action.findFirst({
-      where: { ...access.where, id: actionId }, select: { ...detailFields, agent: actionAgent },
+      where: { ...access.where, id: actionId }, select: { ...detailFields, agent: actionAgentWithBotIdentity },
     }) : null,
   ]);
   const unfilteredEmpty = !access.locked && page.actions.length === 0 && Object.keys(filters).length === 0;
@@ -63,23 +64,25 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         {actionId && !detail && <p role="status">This receipt is unavailable in this workspace. <Link href={`/feed?${queryString}`} replace>Dismiss</Link></p>}
       </section>
       {brief && <MorningBriefPanel key={workspaceId} initialBrief={brief} workspaceId={workspaceId} queryString={queryString} />}
-      {!brandNewEmpty && <Filters key={queryString} params={filters} workspaceId={workspaceId}
-        selectedAgent={filters.agentId && page.actions.length
-          ? [page.actions[0].agentName, page.actions[0].reportedByUser?.name].filter(Boolean).join(" · ")
-          : undefined} />}
-      <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
-      {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
-        ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
-        : <div className="empty">
-          <h2>{access.locked ? "Workspace activity is locked" : setup ? "Connect an agent" : "No matching actions"}</h2>
-          {!access.locked && !setup && <p>Try a different search or <Link href={feedHref(workspaceId)}>show all actions</Link>.</p>}
-          {access.locked && (context.role === "owner" ? <Link href="/settings/subscription">Review upgrade</Link> : <p>The workspace owner can unlock this activity.</p>)}
-          {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
-          {setup && <AgentSetupPanel setup={setup} />}
-          {setup?.mcpAvailable && <ApiKeyAside />}
-          {brandNewEmpty && <FeedArrival workspaceId={workspaceId} />}
-        </div>}</section>}
+      <TimelineTarget queryString={queryString}>
+        {!brandNewEmpty && <Filters key={queryString} params={filters} workspaceId={workspaceId}
+          selectedAgent={filters.agentId && page.actions.length
+            ? [page.actions[0].agentName, page.actions[0].reportedByUser?.name].filter(Boolean).join(" · ")
+            : undefined} />}
+        <ScrollingFeed key={JSON.stringify([workspaceId, queryString, page.nextCursor, page.actions[0]?.id])} initialPage={page} workspaceId={workspaceId} queryString={queryString} />
+        {page.actions.length === 0 && <section className="feed" aria-label="Agent actions">{setup && reporting.length > 0
+          ? <FeedWaiting names={reporting.map(connection => connection.name)} apiKeyOnly={apiKeyOnlyConnection(reporting)} origin={setup.origin} workspaceId={workspaceId} />
+          : <div className="empty">
+            <h2>{access.locked ? "Workspace activity is locked" : setup ? "Connect an agent" : "No matching actions"}</h2>
+            {!access.locked && !setup && <p>Try a different search or <Link href={feedHref(workspaceId)}>show all actions</Link>.</p>}
+            {access.locked && (context.role === "owner" ? <Link href="/settings/subscription">Review upgrade</Link> : <p>The workspace owner can unlock this activity.</p>)}
+            {setup?.mcpAvailable && <p>Connect over MCP, then approve your feed.</p>}
+            {setup && <AgentSetupPanel setup={setup} />}
+            {setup?.mcpAvailable && <ApiKeyAside />}
+            {brandNewEmpty && <FeedArrival workspaceId={workspaceId} />}
+          </div>}</section>}
+      </TimelineTarget>
     </main>
-    {detail && <ActionDetail action={withAgentName(detail)} workspaceId={workspaceId} closeHref={`/feed?${queryString}`} />}
+    {detail && <ActionDetail action={withFeedAgentName(detail, filters.grokBotName)} workspaceId={workspaceId} closeHref={`/feed?${queryString}`} />}
   </>;
 }

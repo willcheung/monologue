@@ -201,24 +201,22 @@ test("unavailable receipts leave the selected workspace and filters intact", asy
   await expect(page).toHaveURL(/workspaceId=dev-owner-personal&status=completed$/);
 });
 
-test("recap opens only the failed and pending reports in its 24-hour window", async ({ page }) => {
-  await page.goto("/recap?workspaceId=dev-studio");
-  await expect(page.locator(".ledger-agents").getByText("Codex · Alex")).toBeVisible();
-  await expect(page.locator(".ledger-agents").getByText("Codex · Maya")).toBeVisible();
+test("recap keeps the attributed legend and opens the agent prompt in place", async ({ page }) => {
+  await page.goto("/reports?workspaceId=dev-studio");
+  await expect(page).toHaveURL(/\/recap\?workspaceId=dev-studio$/);
+  await expect(page.getByRole("heading", { name: "My agents" })).toHaveCount(0);
+  await expect(page.getByText("The last 24 hours.", { exact: true })).toHaveCount(0);
   const legend = page.locator(".sketch-chart-legend");
   await expect(legend.getByText("Codex · Alex")).toBeVisible();
   await expect(legend.getByText("Codex · Maya")).toBeVisible();
-  await page.getByRole("region", { name: "Daily report" }).getByRole("link", { name: /need.*attention/i }).click();
-  await expect(page.locator(".timeline-event")).toHaveCount(1);
-  await expect(page.locator(".timeline-event")).toContainText("pending");
-  const query = new URL(page.url()).searchParams;
-  expect(query.get("workspaceId")).toBe("dev-studio");
-  expect(query.get("status")).toBe("attention");
-  expect(Date.parse(query.get("to")!) - Date.parse(query.get("from")!)).toBe(86_400_000 - 1);
-  await page.locator(".filter-menu summary").click();
-  await page.getByRole("combobox", { name: "System", exact: true }).selectOption("Stripe");
-  await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page).toHaveURL(/system=Stripe/);
-  const refined = new URL(page.url()).searchParams;
-  for (const key of ["from", "to", "status", "workspaceId"]) expect(refined.get(key)).toBe(query.get(key));
+  const region = page.getByRole("region", { name: "Agent recap" });
+  const opener = region.getByRole("button", { name: "Use my agent to get this recap" });
+  await expect(opener).toHaveAccessibleDescription("Ask your AI agent what changed and what needs your attention.");
+  await opener.press("Enter");
+  await expect(region.getByRole("button", { name: "Close agent recap" })).toHaveAttribute("aria-expanded", "true");
+  await expect(region.getByRole("button", { name: "Copy briefing prompt" })).toBeVisible();
+  await region.getByRole("button", { name: "Close agent recap" }).click();
+  await expect(region.getByRole("button", { name: "Copy briefing prompt" })).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.getByRole("link", { name: "Morning email settings" })).toHaveAttribute("href", "/settings/reports?workspaceId=dev-studio");
 });

@@ -31,9 +31,8 @@ vi.mock("stripe", async importOriginal => {
 
 import { POST as billing } from "@/app/api/billing/route";
 import { POST as stripeWebhook } from "@/app/api/billing/webhook/route";
-import { dailyWorkspaceReport } from "@/lib/workspace-reports";
 import { feedOptions } from "@/lib/feed-page";
-import { listRecapAgents } from "@/lib/agents";
+import { listAgentSummaries } from "@/lib/agents";
 import { getWeeklyLedger } from "@/lib/weekly-ledger";
 import { PATCH as rename } from "@/app/api/agents/[agentId]/name/route";
 import { DELETE as deleteAgentRoute } from "@/app/api/agents/[agentId]/route";
@@ -291,7 +290,62 @@ describe("agent display names", () => {
 describe("browser timeline pages", () => {
   const feed = (query: string) => getFeed(new Request(`${origin}/api/feed?${query}`));
 
-  it("keeps full daily counts while paging through only failed and pending reports in that window", async () => {
+  it("pages through one historical Grok Bot's completed reports within the displayed workspace", async () => {
+    fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
+    const [shared, regular] = await Promise.all(["Grok Bot", "Codex"].map(name =>
+      fixture.db.agent.create({ data: { name, workspaceId: "route-workspace" } })));
+    const occurredAt = new Date("2026-12-20T08:00:00Z");
+    const since = new Date("2026-12-19T18:00:00Z");
+    const common = { ...report, externalId: null, workspaceId: "route-workspace", occurredAt, agentId: shared.id };
+    const target = Array.from({ length: 26 }, (_, i) => ({
+      ...common, id: `ceo-${i}`, metadata: { grokBotName: i % 2 ? "Monologue CEO" : " Monologue CEO " },
+    }));
+    await fixture.db.action.createMany({ data: [
+      ...target,
+      ...Array.from({ length: 100 }, (_, i) => ({
+        ...common, id: `other-${i}`, metadata: { grokBotName: i % 2 ? "Monologue CEO team" : "MONOLOGUE CEO" },
+        occurredAt: new Date(+occurredAt + 1),
+      })),
+      { ...common, id: "parent" },
+      { ...common, id: "pending-ceo", status: "pending", metadata: { grokBotName: "Monologue CEO" } },
+      { ...common, id: "old-ceo", occurredAt: new Date(+since - 1), metadata: { grokBotName: "Monologue CEO" } },
+      { ...common, id: "regular", agentId: regular.id },
+      { ...common, id: "legacy", agentId: null, agentName: "Codex", metadata: { grokBotName: " @willcheung X Distribution + news & #stats " } },
+      { ...common, id: "foreign-ceo", workspaceId: "foreign-workspace", agentId: null, metadata: { grokBotName: "Monologue CEO" } },
+    ] });
+    const query = new URLSearchParams({
+      workspaceId: "route-workspace", agentId: shared.id, grokBotName: "Monologue CEO",
+      status: "completed", from: since.toISOString(),
+    });
+    const first = await (await feed(query.toString())).json();
+    expect(first.actions).toHaveLength(25);
+    expect(first.actions[0].metadata).toBeNull();
+    expect(first.actions[0].agentName).toBe("Monologue CEO · Grok Bot");
+    query.set("cursor", first.nextCursor);
+    const second = await (await feed(query.toString())).json();
+    expect(second.actions).toHaveLength(1);
+    expect(second.nextCursor).toBeNull();
+    expect([...first.actions, ...second.actions].map((row: { id: string }) => row.id).sort()).toEqual(target.map(row => row.id).sort());
+
+    query.delete("cursor");
+    query.set("grokBotName", "");
+    const unnamed = await (await feed(query.toString())).json();
+    expect(unnamed.actions.map((row: { id: string }) => row.id)).toEqual(["parent"]);
+    query.delete("grokBotName");
+    query.set("agentId", regular.id);
+    const codex = await (await feed(query.toString())).json();
+    expect(codex.actions.map((row: { id: string }) => row.id)).toEqual(["regular"]);
+
+    query.delete("agentId");
+    query.set("agent", "Codex");
+    query.set("grokBotName", "@willcheung X Distribution + news & #stats");
+    const legacy = await (await feed(query.toString())).json();
+    expect(legacy.actions.map((row: { id: string }) => row.id)).toEqual(["legacy"]);
+    query.set("grokBotName", "");
+    expect((await (await feed(query.toString())).json()).actions).toEqual([]);
+  });
+
+  it("pages through only unresolved failed and pending reports in the exact requested window", async () => {
     fixture.canRead.mockImplementation((id: string) => id === "route-workspace");
     const now = new Date("2026-03-10T12:00:00Z");
     const start = new Date(now.getTime() - 86_400_000);
@@ -306,10 +360,6 @@ describe("browser timeline pages", () => {
       { ...common, id: "too-late", status: "pending", occurredAt: now },
       { ...common, id: "foreign", status: "failed", workspaceId: "foreign-workspace" },
     ] });
-    const daily = await dailyWorkspaceReport("route-workspace", now);
-    expect(daily).toMatchObject({ completed: 1, attention: 27, people: 2 });
-    expect(daily.actions).toHaveLength(12);
-    expect(daily.actions[0]).not.toHaveProperty("metadata");
     const query = new URLSearchParams({ workspaceId: "route-workspace", status: "attention",
       from: start.toISOString(), to: new Date(+now - 1).toISOString() });
     const first = await (await feed(query.toString())).json();
@@ -785,9 +835,8 @@ describe("hosted billing", () => {
     const review = () => getFeed(new Request(`${origin}/api/feed?workspaceId=${personal}&status=attention`)).then(response => response.json());
     expect((await review()).actions).toEqual([]);
     const capture = new Date(Date.now() + 1000);
-    expect(await dailyWorkspaceReport(personal, capture)).toMatchObject({ completed: 2, attention: 0 });
     expect(await getWeeklyLedger(personal, capture)).toMatchObject({ totalChanges: 2, failedAttempts: 0 });
-    expect((await listRecapAgents(personal)).filter(row => row.locked).map(row => row.name)).toEqual(["Billing fixture 3"]);
+    expect((await listAgentSummaries(personal)).filter(row => row.feedAccess === "locked").map(row => row.name)).toEqual(["Billing fixture 3"]);
     await expect(createSharedWorkspace(owner, "Over the free limit")).rejects.toThrow(/your included workspaces/);
 
     await fixture.db.billingAccount.create({ data: {
@@ -795,9 +844,8 @@ describe("hosted billing", () => {
     } });
     expect((await readTimeline({ limit: 25 }, personal)).actions).toHaveLength(3);
     expect((await review()).actions).toHaveLength(1);
-    expect(await dailyWorkspaceReport(personal, capture)).toMatchObject({ completed: 2, attention: 1 });
     expect(await getWeeklyLedger(personal, capture)).toMatchObject({ totalChanges: 2, failedAttempts: 1 });
-    expect((await listRecapAgents(personal)).some(row => row.locked)).toBe(false);
+    expect((await listAgentSummaries(personal)).some(row => row.feedAccess === "locked")).toBe(false);
     expect((await readTimeline({ limit: 25 }, overflow)).actions).toHaveLength(1);
     await expect(createSharedWorkspace(owner, "Paid workspace")).resolves.toMatchObject({ ownerId: owner });
     await fixture.db.billingAccount.update({ where: { userId: owner }, data: { cancelAtPeriodEnd: true } });
@@ -920,7 +968,7 @@ describe("hosted billing", () => {
       expect(response.status).toBe(200);
       expect((await response.json()).actions).toHaveLength(visible ? 1 : 0);
       expect((await feedOptions(overflow)).systems).toEqual(visible ? [report.system] : []);
-      expect((await listRecapAgents(overflow)).map(agent => agent.locked)).toEqual([!visible]);
+      expect((await listAgentSummaries(overflow)).map(agent => agent.feedAccess === "locked")).toEqual([!visible]);
     };
     expect((await webhook("invoice.payment_failed", invoice)).status).toBe(200);
     await expectVisible(false);

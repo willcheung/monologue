@@ -1,5 +1,6 @@
 import "server-only";
 import { isWorkspaceDev } from "./runtime";
+import { doneGroupFilters } from "./feed-query";
 import type { MorningBrief, MorningBriefDoneGroup, MorningBriefItem, MorningBriefSilence } from "./morning-brief";
 import {
   morningBriefOlderOpenCount,
@@ -161,11 +162,8 @@ export function buildMorningBriefEmail(input: {
   const actionUrl = (id: string) => digestUrl(input.origin, "/feed", input.workspaceId, { action: id });
   const overflowUrl = (extra: Record<string, string>) => digestUrl(input.origin, "/feed", input.workspaceId, extra);
   const doneOverflowUrl = overflowUrl({ status: "completed", from: input.brief.since });
-  const doneGroupUrl = (group: MorningBriefDoneGroup) => digestUrl(input.origin, "/feed", input.workspaceId, {
-    ...(group.agentId ? { agentId: group.agentId } : { agent: group.agentName }),
-    status: "completed",
-    from: input.brief.since,
-  });
+  const doneGroupUrl = (group: MorningBriefDoneGroup) => digestUrl(input.origin, "/feed", input.workspaceId,
+    doneGroupFilters(group, input.brief.since));
   const doneOverflowLabel = (count: number) => `View ${count} more in feed`;
 
   const textItem = (meta: string, summary: string, url: string) => `- ${meta}\n  ${oneLineSummary(summary)}\n  ${url}`;

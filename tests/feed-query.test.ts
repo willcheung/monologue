@@ -29,6 +29,14 @@ describe("feed query filters", () => {
     });
   });
 
+  it("round-trips a sub-bot name or its unnamed group only with an agent identity", () => {
+    for (const grokBotName of ["@willcheung X Distribution", ""]) {
+      const filters = { agentId: "shared-grok", grokBotName, status: "completed" };
+      expect(feedFilters(feedQuery("ws-1", filters))).toEqual(filters);
+    }
+    expect(feedFilters(new URLSearchParams({ grokBotName: "Monologue CEO" }))).toEqual({});
+  });
+
   it("narrows the action query to one agent's completed overnight reports", () => {
     expect(buildActionWhere({
       agentId: "ceo",

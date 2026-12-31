@@ -1,5 +1,3 @@
-import { pageFeedAccess } from "./billing-access";
-import { actionAgent, withAgentName } from "./agent-names";
 import { z } from "zod";
 import { db } from "./db";
 import { isCloudMode } from "./runtime";
@@ -27,33 +25,4 @@ export async function saveReportSettings(workspaceId: string, userId: string | n
     }
     return tx.workspaceReportSettings.upsert({ where: { workspaceId }, update: parsed.data, create: { workspaceId, ...parsed.data } });
   });
-}
-export async function dailyWorkspaceReport(workspaceId: string, now = new Date()) {
-  const access = await pageFeedAccess(workspaceId);
-  // The feed uses inclusive bounds. Capture a single half-open 24h window to the millisecond.
-  const from = new Date(now.getTime() - 86_400_000);
-  const to = new Date(now.getTime() - 1);
-  const where = { ...access.where, occurredAt: { gte: from, lte: to } };
-  const totals = db.action.groupBy({ where, by: ["reportedByUserId", "status"], _count: { _all: true } });
-  const [groups, rows] = await db.$transaction([
-    totals,
-    db.action.findMany({
-      where, take: 12, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: {
-        id: true, agentName: true, agent: actionAgent, reportedByUser: { select: { name: true } },
-        system: true, summary: true, status: true,
-      },
-    }),
-  ]);
-  let completed = 0, attention = 0;
-  const people = new Set<string>();
-  for (const group of groups) {
-    if (group.status === "completed") completed += group._count._all;
-    if (group.status === "failed" || group.status === "pending") attention += group._count._all;
-    if (group.reportedByUserId) people.add(group.reportedByUserId);
-  }
-  return {
-    actions: rows.map(withAgentName), completed, attention, people: people.size,
-    range: { from: from.toISOString(), to: to.toISOString() },
-  };
 }

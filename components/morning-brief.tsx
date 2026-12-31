@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { feedHref } from "@/lib/feed-query";
+import { doneGroupFilters, feedHref } from "@/lib/feed-query";
 import { isReceiptLink } from "@/lib/receipt";
 import type { MorningBrief, MorningBriefItem } from "@/lib/morning-brief";
+import { scrollToTimeline } from "./timeline-target";
 
 function briefActionHref(basePath: string, queryString: string, actionId: string) {
   return `${basePath}?${queryString ? `${queryString}&` : ""}action=${encodeURIComponent(actionId)}`;
@@ -315,14 +316,24 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
       {brief.doneCount === 0
         ? <p>No completed reports in this window.</p>
         : <ul className="morning-brief-done">
-          {brief.done.map(group => <li key={group.agentId ?? group.agentName}>
-            <Link href={demoMode ? basePath : feedHref(workspaceId, {
-              ...(group.agentId ? { agentId: group.agentId } : { agent: group.agentName }),
-              status: "completed",
-              from: brief.since,
-            })}>{group.agentName}</Link>
-            <span>{group.count} completed</span>
-          </li>)}
+          {brief.done.map(group => {
+            const destination = demoMode ? `${basePath}?${new URLSearchParams({ agent: group.agentName })}`
+              : feedHref(workspaceId, doneGroupFilters(group, brief.since));
+            const href = `${destination}#timeline`;
+            const label = group.label ?? group.agentName;
+            return <li key={href}>
+              <Link href={href} prefetch={false} scroll={false}
+                aria-label={`Filter timeline to ${label}: ${group.count} completed`}
+                onNavigate={event => {
+                  if (destination !== `${basePath}?${queryString}`) return;
+                  if (window.location.pathname + window.location.search + window.location.hash === href) event.preventDefault();
+                  scrollToTimeline();
+                }}>
+                <span>{label}</span>
+                <span>{group.count} completed</span>
+              </Link>
+            </li>;
+          })}
         </ul>}
     </section>
     {brief.reportedAmounts.length > 0 && <p className="morning-brief-amounts">Reported amounts: {amounts}</p>}
