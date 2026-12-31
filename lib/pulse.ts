@@ -72,7 +72,10 @@ const SOCIAL_SYSTEMS = new Set([
   "substack", "substack notes", "substack.com",
   "buffer", "buffer.com", "typefully", "typefully.com", "hypefury", "hypefury.com",
 ]);
-const DIRECT_MESSAGE_TYPES = new Set(["dm", "direct message", "private message"]);
+const COMMUNICATION_OBJECT_TYPES = new Set([
+  "dm", "dms", "direct message", "direct messages", "private message", "private messages",
+  "email", "emails", "newsletter",
+]);
 
 export type PulseSource = "live" | "empty";
 
@@ -116,8 +119,10 @@ function normalizePulseName(value: string) {
 
 export function normalizePulseCategory(category: string, system?: string, objectType?: string | null): ActionCategory {
   if (category === "communication" && system && SOCIAL_SYSTEMS.has(normalizePulseName(system))) {
-    const messageType = normalizePulseName((objectType ?? "").replace(/[_-]+/g, " "));
-    return DIRECT_MESSAGE_TYPES.has(messageType) ? "communication" : "social";
+    const messageType = normalizePulseName((objectType ?? "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " "));
+    return COMMUNICATION_OBJECT_TYPES.has(messageType) ? "communication" : "social";
   }
   return CATEGORY_SET.has(category) ? category as ActionCategory : "other";
 }

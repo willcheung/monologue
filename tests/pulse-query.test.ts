@@ -78,7 +78,7 @@ describe("pulse query boundary", () => {
     });
     await fixture.db.action.update({
       where: { id: "pulse-agent-0-action-1" },
-      data: { system: "LinkedIn.com", occurredAt: new Date("2099-01-01") },
+      data: { system: "LinkedIn.com", occurredAt: new Date("2025-01-01") },
     });
     await fixture.db.action.update({
       where: { id: "pulse-agent-0-action-2" },
@@ -94,6 +94,11 @@ describe("pulse query boundary", () => {
       expect.objectContaining({ id: "code", sharePercent: 25, failedPercent: 100 }),
       expect.objectContaining({ id: "communication", sharePercent: 25, completedPercent: 100 }),
     ]);
+    await fixture.db.action.updateMany({
+      where: { system: "LinkedIn.com" },
+      data: { occurredAt: new Date("2099-01-01") },
+    });
+    expect(await loadPulseSnapshot(fixture.db)).toEqual(snapshot);
     expect(await fixture.db.action.count({ where: { category: "communication" } })).toBe(3);
     const payload = JSON.stringify(snapshot);
     for (const value of Object.values(PRIVATE)) expect(payload).not.toContain(value);

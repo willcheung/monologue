@@ -135,7 +135,7 @@ Optional: \`objectType\`, \`objectName\`, \`project\`, \`externalId\`, \`value\`
 - \`attention\`: \`${ATTENTION_NEEDS_YOU}\` only. Stored only when \`status\` is \`pending\`; otherwise ignored
 - \`resolvesExternalId\`: earlier open pending report from the same agent and system to mark resolved
 - \`grokBotName\`: MCP-only. Current Grok Bot name, 1–100 characters, when reporting from Grok Bot. REST \`POST /api/actions\` is strict and returns \`400\` for \`grokBotName\`
-- \`category\`: ${categoryList}
+- \`category\`: ${categoryList}. Use \`communication\` for email, chat, and direct messages. Set \`objectType\` to \`direct_message\` for direct messages. Use \`social\` for posts, replies, and updates published on social platforms.
 - \`status\`: ${statusList}
 
 ### read_timeline

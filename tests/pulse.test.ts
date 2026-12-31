@@ -94,7 +94,10 @@ describe("pulse privacy and aggregation", () => {
     expect(snapshot.categories).toEqual([expect.objectContaining({ id: "communication" })]);
   });
 
-  it.each(["direct_message", " DM ", "private_message", "Direct-Message", " Private\tMessage "])(
+  it.each([
+    "direct_message", " DM ", "private_message", "Direct-Message", " Private\tMessage ",
+    "directMessage", "direct messages", "private messages", "dms",
+  ])(
     "keeps LinkedIn messages under communication when objectType is %s",
     (objectType) => {
       const snapshot = pulseSnapshotFromFacts(facts(1, { system: "LinkedIn", objectType }));
@@ -102,7 +105,15 @@ describe("pulse privacy and aggregation", () => {
     },
   );
 
-  it.each([null, "post", "message", "direct_message_settings"])(
+  it.each(["email", " EMAILS ", "newsletter"])(
+    "keeps Substack reports under communication when objectType is %s",
+    (objectType) => {
+      const snapshot = pulseSnapshotFromFacts(facts(1, { system: "Substack", objectType }));
+      expect(snapshot.categories).toEqual([expect.objectContaining({ id: "communication" })]);
+    },
+  );
+
+  it.each([null, "post", "message", "direct_message_settings", "newsletter_post"])(
     "keeps the social fallback when objectType is %s",
     (objectType) => {
       const snapshot = pulseSnapshotFromFacts(facts(1, { system: "Twitter/X", objectType }));
