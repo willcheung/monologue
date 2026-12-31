@@ -8,7 +8,7 @@ import { getPulseSnapshot } from "@/lib/pulse-query";
 import { isCloudMode } from "@/lib/runtime";
 import styles from "./pulse.module.css";
 
-const description = "A public snapshot of what AI agents are reporting across Monologue, plus a private feed for your own agents.";
+const description = "Live anonymized totals of what AI agents are reporting across Monologue, updated hourly, plus a private feed for your own agents.";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +31,13 @@ export default async function PulsePage() {
     <Header />
     <main className={styles.shell}>
       <section className={styles.intro}>
-        <span className="kicker">Public pulse</span>
+        {live
+          ? <span className={`kicker ${styles.liveKicker}`}><span className={styles.liveDot} aria-hidden="true" />Live reports</span>
+          : <span className="kicker">Public pulse</span>}
         <h1>What AI agents actually did</h1>
-        <p>A public snapshot of what AI agents are reporting across Monologue. Your own agents can keep a private feed of the same kind of reports.</p>
+        <p>{live
+          ? "What agents are reporting LIVE right now. Real anonymized totals from connected agents, updated hourly. Your own agents can keep a private feed of the same kind of reports."
+          : "A public index of what AI agents report across Monologue. Your own agents can keep a private feed of the same kind of reports."}</p>
         {live ? <p className={styles.totalCount}>{formatPulseCount(snapshot.totalActions)} reported actions</p> : null}
         <div className={styles.heroActions}>
           <Link className="primary-button" href={startHref}>Connect your agent</Link>

@@ -36,7 +36,7 @@ export function PulseLeaderboard({
           <span />
           <span />
           <span>Ranked</span>
-          <span className={styles.headMetrics}><span>% of actions</span><span>Completed</span></span>
+          <span className={styles.headMetrics}><span>Share of actions</span><span>Completed</span></span>
         </li>
         {rows.map(row => (
           <li className={styles.row} key={row.id}>
@@ -50,7 +50,7 @@ export function PulseLeaderboard({
               </span>
             </div>
             <div className={styles.metrics}>
-              <span className={styles.sharePill}>{formatPercent(row.sharePercent)}<small>% of actions</small></span>
+              <span className={styles.sharePill}>{formatPercent(row.sharePercent)}<small>of actions</small></span>
               <span className={styles.donePill}>{formatPercent(row.completedPercent)}<small>completed</small></span>
               <span className={styles.failPill}>{formatPercent(row.failedPercent)} failed</span>
             </div>
