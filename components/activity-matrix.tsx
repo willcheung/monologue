@@ -11,7 +11,7 @@ const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function ActivityMatrix({ snapshot, setup, children, showSharing = true }: { snapshot: ActivitySnapshot; setup?: ReactNode; children: ReactNode; showSharing?: boolean }) {
   const id = useId();
   const sketchRef = useRef<SVGSVGElement>(null);
-  const legendRef = useRef<SVGSVGElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(snapshot.days[snapshot.days.length - 1].key);
   const [hovered, setHovered] = useState<string | null>(null);
   const weeks = activityWeeks(snapshot.days);
@@ -24,13 +24,13 @@ export function ActivityMatrix({ snapshot, setup, children, showSharing = true }
     const legend = legendRef.current;
     if (!svg || !legend) return;
     svg.replaceChildren();
-    legend.replaceChildren();
     const chart = rough.svg(svg);
     activityWeeks(snapshot.days).flat().forEach((day, index) => {
       svg.appendChild(chart.rectangle(Math.floor(index / 7) * 44 + 5, index % 7 * 44 + 5, 34, 34, activitySketchOptions(day?.count ?? null, 700 + index)));
     });
-    const swatches = rough.svg(legend);
-    ACTIVITY_BANDS.forEach((band, index) => legend.appendChild(swatches.rectangle(index * 60 + 23, 3, 14, 14, activitySketchOptions(band.min, 800 + index))));
+    legend.querySelectorAll("svg").forEach((swatch, index) => {
+      swatch.replaceChildren(rough.svg(swatch).rectangle(2, 2, 16, 16, activitySketchOptions(ACTIVITY_BANDS[index].min, 800 + index)));
+    });
   }, [snapshot.days]);
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, key: string) {
@@ -70,7 +70,9 @@ export function ActivityMatrix({ snapshot, setup, children, showSharing = true }
           </div>
         </div>
         <p className="activity-day-detail" role="status" aria-live="polite"><strong>{detail.dateLabel}</strong><span>{detail.count} reported completed {detail.count === 1 ? "action" : "actions"}</span></p>
-        <div className="activity-legend" role="group" aria-label="Completed actions per day"><span>Daily actions</span><div className="activity-legend-bands"><svg ref={legendRef} viewBox="0 0 300 20" aria-hidden="true" />{ACTIVITY_BANDS.map(band => <span key={band.min}>{band.label}</span>)}</div></div>
+        <div className="activity-legend" role="group" aria-label="Completed actions per day"><span>Daily actions</span><div className="activity-legend-bands" ref={legendRef}>
+          {ACTIVITY_BANDS.map(band => <span key={band.min}><svg viewBox="0 0 20 20" aria-hidden="true" />{band.label}</span>)}
+        </div></div>
         <p id={`${id}-help`} className="activity-help">Select a day for details. Use arrow keys to move between days.</p>
         {showSharing && <div className="activity-chart-share"><StaticShareCard data={{ kind: "activity", ...snapshot }} label="Share activity" /></div>}
       </section>

@@ -4,7 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Share2, X } from "lucide-react";
 import rough from "roughjs";
+import type { Drawable } from "roughjs/bin/core";
 import { agentColor } from "@/lib/agent-colors";
+import { agentSwatchOptions, chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
 import { SHARE_SITE_LABEL, shareCardSnapshot, shareSetupUrl, shareSummary, type ShareCardData } from "@/lib/share-card";
 import { drawActivityImage } from "@/lib/activity-share-image";
 import { fitShareText, recapShareSeries } from "@/lib/share-layout";
@@ -99,7 +101,9 @@ function renderPng(data: ShareCardData) {
   canvas.height = 630;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image generation is unavailable in this browser.");
-  const display = getComputedStyle(document.body).getPropertyValue("--font-display").trim();
+  const styles = getComputedStyle(document.body);
+  const display = styles.getPropertyValue("--font-display").trim();
+  const sans = styles.getPropertyValue("--font-sans").trim();
   const clippedText = (text: string, x: number, y: number, width: number) => context.fillText(fitShareText(text, width, value => context.measureText(value).width), x, y);
 
   context.fillStyle = "#fbfaf6";
@@ -143,40 +147,60 @@ function renderPng(data: ShareCardData) {
     const chartHeight = 270;
     const barWidth = 48;
     const gap = 18;
+    const baseline = chartY + chartHeight;
+    sketch.line(chartX - 8, baseline, chartX + series.days.length * (barWidth + gap) - gap + 8, baseline, { ...chartSketch, strokeWidth: 1.5, seed: 91 });
     series.days.forEach((day, index) => {
       const x = chartX + index * (barWidth + gap);
-      let bottom = chartY + chartHeight;
+      let bottom = baseline;
       if (day.count === 0) {
-        sketch.rectangle(x, bottom - 8, barWidth, 8, { fill:"#d8d4ca", fillStyle:"solid", stroke:"#aaa69d", strokeWidth:1.2, roughness:1.3, seed:700 + index });
+        sketch.rectangle(x, bottom - 8, barWidth, 8, ledgerBarOptions(undefined, 700 + index));
       } else {
+        const thinSegments: Drawable[] = [];
         day.agents.forEach((agent, segmentIndex) => {
           const height = agent.count / max * chartHeight;
           const agentIndex = series.agents.findIndex((item) => (item.key ?? item.name) === (agent.key ?? agent.name));
           const color = agentColor(agentIndex);
-          sketch.rectangle(x, bottom - height, barWidth, height + 1, { fill:color, fillStyle:"hachure", fillWeight:1.2, hachureAngle:-12, hachureGap:4, stroke:color, strokeWidth:1.7, roughness:1.15, seed:(index + 1) * 100 + segmentIndex });
+          const options = ledgerBarOptions(color, (index + 1) * 100 + segmentIndex, height);
+          const segment = sketch.generator.rectangle(x, bottom - height, barWidth, height, options);
+          if (options.strokeWidth < chartSketch.strokeWidth) thinSegments.push(segment);
+          else sketch.draw(segment);
           bottom -= height;
         });
+        thinSegments.forEach(segment => sketch.draw(segment));
       }
       context.fillStyle = "#20201d";
-      context.font = `700 17px ${noteFont}`;
+      context.font = `700 18px ${sans}`;
       context.textAlign = "center";
       context.fillText(String(day.count), x + barWidth / 2, Math.max(chartY - 12, bottom - 12));
-      context.fillStyle = "#75736c";
-      context.font = `16px ${noteFont}`;
+      context.fillStyle = "#403e37";
+      context.font = `600 16px ${sans}`;
       context.fillText(day.weekday, x + barWidth / 2, chartY + chartHeight + 30);
     });
     context.textAlign = "left";
-    series.agents.forEach((agent, index) => {
-      const legendX = chartX + index % 4 * 110;
-      const legendY = 526 + Math.floor(index / 4) * 20;
-      context.fillStyle = agentColor(index);
-      context.beginPath();
-      context.arc(legendX + 5, legendY, 5, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "#20201d";
-      context.font = `700 14px ${noteFont}`;
-      clippedText(agent.name, legendX + 15, legendY + 4, 90);
-    });
+    context.font = `600 14px ${sans}`;
+    const legendWidth = canvas.width - 58 - chartX;
+    const agentsPerRow = 4;
+    const swatchSize = 16;
+    const labelOffset = swatchSize + 4;
+    const entryGap = 10;
+    for (let start = 0; start < series.agents.length; start += agentsPerRow) {
+      const row = series.agents.slice(start, start + agentsPerRow);
+      const labelWidths = row.map(({ name }) => context.measureText(name.replace(/\s+/g, " ").trim()).width);
+      const labelSpace = legendWidth - row.length * labelOffset - (row.length - 1) * entryGap;
+      const fairWidth = labelSpace / row.length;
+      const spareWidth = labelWidths.reduce((spare, width) => spare + Math.max(0, fairWidth - width), 0);
+      const longLabels = labelWidths.filter((width) => width > fairWidth).length;
+      const maxLabelWidth = fairWidth + spareWidth / Math.max(1, longLabels);
+      const legendY = 526 + start / agentsPerRow * 20;
+      let legendX = chartX;
+      row.forEach((agent, index) => {
+        const labelWidth = Math.min(labelWidths[index], maxLabelWidth);
+        sketch.rectangle(legendX, legendY - swatchSize / 2, swatchSize, swatchSize, agentSwatchOptions(agentColor(start + index), 900 + start + index));
+        context.fillStyle = "#20201d";
+        clippedText(agent.name, legendX + labelOffset, legendY + 4, labelWidth);
+        legendX += labelOffset + labelWidth + entryGap;
+      });
+    }
   } else {
     context.fillStyle = "#ff6b45";
     context.font = "800 15px Avenir Next, Arial";
