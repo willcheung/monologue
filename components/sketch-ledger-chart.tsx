@@ -33,12 +33,18 @@ export function SketchLedgerChart({ days, agents, periodLabel }: { days: Day[]; 
       if (day.count === 0) {
         svg.appendChild(chart.rectangle(x, baseline - 4, barWidth, 4, ledgerBarOptions(undefined, 700 + dayIndex)));
       } else {
+        const thinSegments: SVGGElement[] = [];
         day.agents.forEach((agent, segmentIndex) => {
           const height = agent.count / max * plotHeight;
           const color = colors.get(ledgerAgentKey(agent.id, agent.name));
-          svg.appendChild(chart.rectangle(x, bottom - height, barWidth, height, ledgerBarOptions(color, (dayIndex + 1) * 100 + segmentIndex)));
+          const options = ledgerBarOptions(color, (dayIndex + 1) * 100 + segmentIndex, height);
+          const segment = chart.rectangle(x, bottom - height, barWidth, height, options);
+          if (options.strokeWidth < chartSketch.strokeWidth) thinSegments.push(segment);
+          else svg.appendChild(segment);
           bottom -= height;
         });
+        // Keep neighboring outlines from covering the thinnest fills.
+        svg.append(...thinSegments);
       }
 
       const count = document.createElementNS("http://www.w3.org/2000/svg", "text");

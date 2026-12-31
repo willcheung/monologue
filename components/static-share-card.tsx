@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Share2, X } from "lucide-react";
 import rough from "roughjs";
+import type { Drawable } from "roughjs/bin/core";
 import { agentColor } from "@/lib/agent-colors";
 import { chartSketch, ledgerBarOptions } from "@/lib/chart-sketch";
 import { SHARE_SITE_LABEL, shareCardSnapshot, shareSetupUrl, shareSummary, type ShareCardData } from "@/lib/share-card";
@@ -154,13 +155,18 @@ function renderPng(data: ShareCardData) {
       if (day.count === 0) {
         sketch.rectangle(x, bottom - 8, barWidth, 8, ledgerBarOptions(undefined, 700 + index));
       } else {
+        const thinSegments: Drawable[] = [];
         day.agents.forEach((agent, segmentIndex) => {
           const height = agent.count / max * chartHeight;
           const agentIndex = series.agents.findIndex((item) => (item.key ?? item.name) === (agent.key ?? agent.name));
           const color = agentColor(agentIndex);
-          sketch.rectangle(x, bottom - height, barWidth, height, ledgerBarOptions(color, (index + 1) * 100 + segmentIndex));
+          const options = ledgerBarOptions(color, (index + 1) * 100 + segmentIndex, height);
+          const segment = sketch.generator.rectangle(x, bottom - height, barWidth, height, options);
+          if (options.strokeWidth < chartSketch.strokeWidth) thinSegments.push(segment);
+          else sketch.draw(segment);
           bottom -= height;
         });
+        thinSegments.forEach(segment => sketch.draw(segment));
       }
       context.fillStyle = "#20201d";
       context.font = `700 18px ${sans}`;
@@ -171,18 +177,33 @@ function renderPng(data: ShareCardData) {
       context.fillText(day.weekday, x + barWidth / 2, chartY + chartHeight + 30);
     });
     context.textAlign = "left";
-    series.agents.forEach((agent, index) => {
-      const legendX = chartX + index % 4 * 110;
-      const legendY = 526 + Math.floor(index / 4) * 20;
-      context.fillStyle = agentColor(index);
-      context.fillRect(legendX, legendY - 5, 10, 10);
-      context.strokeStyle = chartSketch.stroke;
-      context.lineWidth = 1;
-      context.strokeRect(legendX, legendY - 5, 10, 10);
-      context.fillStyle = "#20201d";
-      context.font = `600 14px ${sans}`;
-      clippedText(agent.name, legendX + 15, legendY + 4, 90);
-    });
+    context.font = `600 14px ${sans}`;
+    const legendWidth = canvas.width - 58 - chartX;
+    const agentsPerRow = 4;
+    const labelOffset = 15;
+    const entryGap = 10;
+    for (let start = 0; start < series.agents.length; start += agentsPerRow) {
+      const row = series.agents.slice(start, start + agentsPerRow);
+      const labelWidths = row.map(({ name }) => context.measureText(name.replace(/\s+/g, " ").trim()).width);
+      const labelSpace = legendWidth - row.length * labelOffset - (row.length - 1) * entryGap;
+      const fairWidth = labelSpace / row.length;
+      const spareWidth = labelWidths.reduce((spare, width) => spare + Math.max(0, fairWidth - width), 0);
+      const longLabels = labelWidths.filter((width) => width > fairWidth).length;
+      const maxLabelWidth = fairWidth + spareWidth / Math.max(1, longLabels);
+      const legendY = 526 + start / agentsPerRow * 20;
+      let legendX = chartX;
+      row.forEach((agent, index) => {
+        const labelWidth = Math.min(labelWidths[index], maxLabelWidth);
+        context.fillStyle = agentColor(start + index);
+        context.fillRect(legendX, legendY - 5, 10, 10);
+        context.strokeStyle = chartSketch.stroke;
+        context.lineWidth = 1;
+        context.strokeRect(legendX, legendY - 5, 10, 10);
+        context.fillStyle = "#20201d";
+        clippedText(agent.name, legendX + labelOffset, legendY + 4, labelWidth);
+        legendX += labelOffset + labelWidth + entryGap;
+      });
+    }
   } else {
     context.fillStyle = "#ff6b45";
     context.font = "800 15px Avenir Next, Arial";
