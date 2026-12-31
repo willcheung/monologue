@@ -24,10 +24,11 @@ test("shows a fixture read-back below the sample feed and keeps sign-up first", 
   await expect(brief.getByText("Nightly backup bot hasn't reported")).toBeVisible();
   await expect(brief.getByText(/didn't run/)).toHaveCount(0);
   const failed = brief.locator(".morning-brief-item").filter({ hasText: "Sent the signed contract to legal." });
-  await failed.getByRole("button", { name: "Resolve" }).click();
-  await expect(failed.getByText("resolved")).toBeVisible();
-  await failed.getByRole("button", { name: "Undo" }).click();
-  await expect(failed.getByRole("button", { name: "Resolve" })).toBeVisible();
+  await failed.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(failed).toHaveCount(0);
+  await page.reload();
+  await expect(failed).toHaveCount(0);
+  await expect(feed.getByText("Sent the signed contract to legal.")).toBeVisible();
   await brief.getByRole("button", { name: "Pause watch" }).click();
   await expect(brief.getByRole("heading", { name: "Hasn't reported" })).toHaveCount(0);
 

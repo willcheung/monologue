@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("scrolls through a filtered timeline, retries a failed page and keeps loaded action details accessible", async ({ page }) => {
   let requests = 0;
   await page.route("**/api/feed?**", async route => {
+    if (!new URL(route.request().url()).searchParams.has("cursor")) return route.continue();
     requests++;
     if (requests === 1) await route.fulfill({ status: 503, body: "" });
     else await route.continue();

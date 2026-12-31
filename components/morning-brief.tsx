@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { feedHref } from "@/lib/feed-query";
@@ -11,54 +11,22 @@ function briefActionHref(basePath: string, queryString: string, actionId: string
   return `${basePath}?${queryString ? `${queryString}&` : ""}action=${encodeURIComponent(actionId)}`;
 }
 
-function BriefItem({ item, workspaceId, queryString, demoMode, basePath, onTriage }: {
-  item: MorningBriefItem; workspaceId: string; queryString: string; demoMode: boolean; basePath: string;
-  onTriage: (id: string, state: "resolved" | "dismissed" | null) => void;
+function BriefItem({ item, queryString, basePath, busy, onClear }: {
+  item: MorningBriefItem; queryString: string; basePath: string;
+  busy: boolean; onClear: () => void;
 }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const href = briefActionHref(basePath, queryString, item.id);
-  const triaged = item.triageState === "resolved" || item.triageState === "dismissed";
-
-  async function triage(state: "resolved" | "dismissed" | null) {
-    if (demoMode) {
-      onTriage(item.id, state);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/actions/${encodeURIComponent(item.id)}/triage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
-        body: JSON.stringify({ state }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Could not update this item.");
-      router.refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update this item.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <li className="morning-brief-item">
+  const summaryId = useId();
+  return <li className="morning-brief-item morning-brief-open-item">
     <div className="morning-brief-copy">
-      <Link href={href} prefetch={false} scroll={false}>{item.summary}</Link>
-      <p>{item.agentName}{item.reportedByUser?.name ? ` · ${item.reportedByUser.name}` : ""} · {item.system}</p>
-      {isReceiptLink(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Open receipt</a>}
-      {triaged && <span className="triage-tag">{item.triageState}</span>}
-      {error && <p role="alert">{error}</p>}
+      <p className="morning-brief-summary" id={summaryId}>{item.summary}</p>
+      <p className="morning-brief-meta">
+        {item.agentName}{item.reportedByUser?.name ? ` · ${item.reportedByUser.name}` : ""} · {item.system}
+        {isReceiptLink(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Open receipt</a>}
+      </p>
     </div>
     <div className="morning-brief-actions">
-      {triaged
-        ? <button type="button" disabled={busy} onClick={() => void triage(null)}>Undo</button>
-        : <>
-          <button type="button" disabled={busy} onClick={() => void triage("resolved")}>Resolve</button>
-          <button type="button" disabled={busy} onClick={() => void triage("dismissed")}>Dismiss</button>
-        </>}
+      <Link href={briefActionHref(basePath, queryString, item.id)} prefetch={false} scroll={false} aria-describedby={summaryId}>View</Link>
+      <button type="button" disabled={busy} aria-describedby={summaryId} onClick={onClear}>Clear</button>
     </div>
   </li>;
 }
@@ -110,20 +78,60 @@ function SilenceGroup({ items, workspaceId, demoMode, basePath, onPause }: {
   </section>;
 }
 
-function BriefGroup({ title, items, workspaceId, queryString, demoMode, basePath, onTriage }: {
-  title: string; items: MorningBriefItem[]; workspaceId: string; queryString: string;
-  demoMode: boolean; basePath: string; onTriage: (id: string, state: "resolved" | "dismissed" | null) => void;
+function BriefGroup({ title, items, queryString, basePath, onClear }: {
+  title: string; items: MorningBriefItem[]; queryString: string; basePath: string;
+  onClear: (ids: string[]) => Promise<number>;
 }) {
+  const headingId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   if (items.length === 0) return null;
-  return <section className="morning-brief-group">
-    <h3>{title}</h3>
-    <ul>{items.map(item => <BriefItem key={item.id} item={item} workspaceId={workspaceId} queryString={queryString} demoMode={demoMode} basePath={basePath} onTriage={onTriage} />)}</ul>
+
+  async function clear(ids: string[]) {
+    setBusy(true);
+    setError("");
+    const failed = await onClear(ids);
+    if (failed > 0) setError(failed === 1 ? "Could not clear 1 item. Try again." : `Could not clear ${failed} items. Try again.`);
+    setBusy(false);
+  }
+
+  return <section className="morning-brief-group" aria-labelledby={headingId}>
+    <div className="morning-brief-group-heading">
+      <h3 id={headingId}>{title}</h3>
+      <button type="button" disabled={busy} onClick={() => void clear(items.map(item => item.id))}>Clear all</button>
+    </div>
+    <ul>{items.map(item => <BriefItem key={item.id} item={item} queryString={queryString} basePath={basePath} busy={busy} onClear={() => void clear([item.id])} />)}</ul>
+    {error && <p role="alert">{error}</p>}
   </section>;
 }
 
-function mapTriage(items: MorningBriefItem[], id: string, triageState: string | null) {
-  return items.map(item => item.id === id ? { ...item, triageState } : item);
+const DEMO_CLEARED_KEY = "monologue:demo:morning-brief:cleared";
+const emptyStorage = () => "";
+
+function readDemoStorage() {
+  try {
+    return window.localStorage.getItem(DEMO_CLEARED_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
+
+function demoClearedIds(stored: string): string[] {
+  if (!stored) return [];
+  try {
+    const ids: unknown = JSON.parse(stored);
+    return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function subscribeToDemoStorage(listener: () => void) {
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+}
+
+const ignoreStorage = () => () => {};
 
 const EMPTY_BRIEF: MorningBrief = {
   since: "", timeZone: "UTC", needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
@@ -133,7 +141,17 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
   initialBrief?: MorningBrief; brief?: MorningBrief; workspaceId: string; queryString: string; demoMode?: boolean; basePath?: string;
 }) {
   const seed = briefProp ?? initialBrief;
-  const [brief, setBrief] = useState(seed ?? EMPTY_BRIEF);
+  const router = useRouter();
+  const [localized, setLocalized] = useState<{ seed: MorningBrief; brief: MorningBrief }>();
+  const [clearedIds, setClearedIds] = useState<Set<string>>(() => new Set());
+  const [pausedAgents, setPausedAgents] = useState<string[]>([]);
+  const stored = useSyncExternalStore(
+    demoMode ? subscribeToDemoStorage : ignoreStorage,
+    demoMode ? readDemoStorage : emptyStorage,
+    emptyStorage,
+  );
+  const storedIds = new Set(demoClearedIds(stored));
+  const brief = localized && localized.seed === seed ? localized.brief : seed ?? EMPTY_BRIEF;
 
   useEffect(() => {
     if (demoMode || !seed) return;
@@ -143,26 +161,45 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
     const query = new URLSearchParams({ workspaceId, view: "brief", timeZone });
     void fetch(`/api/feed?${query}`, { cache: "no-store", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
-      .then(next => { if (next) setBrief(next); })
+      .then(next => { if (next && !controller.signal.aborted) setLocalized({ seed, brief: next }); })
       .catch(() => {});
     return () => controller.abort();
   }, [demoMode, seed, workspaceId]);
 
-  function triageLocally(id: string, state: "resolved" | "dismissed" | null) {
-    setBrief(current => ({
-      ...current,
-      needsYou: mapTriage(current.needsYou, id, state),
-      failed: mapTriage(current.failed, id, state),
-      waiting: mapTriage(current.waiting, id, state),
-    }));
+  async function clearItems(ids: string[]) {
+    setClearedIds(current => new Set([...current, ...ids]));
+    if (demoMode) {
+      try {
+        const next = new Set([...demoClearedIds(readDemoStorage()), ...clearedIds, ...ids]);
+        window.localStorage.setItem(DEMO_CLEARED_KEY, JSON.stringify([...next]));
+      } catch {
+        // Keep the optimistic state when browser storage is unavailable.
+      }
+      return 0;
+    }
+
+    const failed = new Set<string>();
+    for (const id of ids) {
+      try {
+        const response = await fetch(`/api/actions/${encodeURIComponent(id)}/triage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
+          body: JSON.stringify({ state: "dismissed" }),
+        });
+        if (!response.ok) failed.add(id);
+      } catch {
+        failed.add(id);
+      }
+    }
+
+    if (failed.size > 0) {
+      setClearedIds(current => new Set([...current].filter(id => !failed.has(id))));
+    }
+    if (failed.size < ids.length) router.refresh();
+    return failed.size;
   }
 
-  function pauseLocally(agentId: string) {
-    setBrief(current => ({
-      ...current,
-      hasntReported: current.hasntReported.filter(item => item.agentId !== agentId),
-    }));
-  }
+  const visible = (items: MorningBriefItem[]) => items.filter(item => !clearedIds.has(item.id) && !storedIds.has(item.id));
 
   if (!seed) return null;
 
@@ -173,10 +210,10 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
       <h2>Morning brief</h2>
       <p>Since 6:00 PM yesterday. Open items stay until you clear them.</p>
     </div>
-    <BriefGroup title="Needs you" items={brief.needsYou} workspaceId={workspaceId} queryString={queryString} demoMode={demoMode} basePath={basePath} onTriage={triageLocally} />
-    <BriefGroup title="Failed" items={brief.failed} workspaceId={workspaceId} queryString={queryString} demoMode={demoMode} basePath={basePath} onTriage={triageLocally} />
-    <BriefGroup title="Waiting elsewhere" items={brief.waiting} workspaceId={workspaceId} queryString={queryString} demoMode={demoMode} basePath={basePath} onTriage={triageLocally} />
-    <SilenceGroup items={brief.hasntReported ?? []} workspaceId={workspaceId} demoMode={demoMode} basePath={basePath} onPause={pauseLocally} />
+    <BriefGroup title="Needs you" items={visible(brief.needsYou)} queryString={queryString} basePath={basePath} onClear={clearItems} />
+    <BriefGroup title="Failed" items={visible(brief.failed)} queryString={queryString} basePath={basePath} onClear={clearItems} />
+    <BriefGroup title="Waiting elsewhere" items={visible(brief.waiting)} queryString={queryString} basePath={basePath} onClear={clearItems} />
+    <SilenceGroup items={(brief.hasntReported ?? []).filter(item => !pausedAgents.includes(item.agentId))} workspaceId={workspaceId} demoMode={demoMode} basePath={basePath} onPause={agentId => setPausedAgents(current => [...current, agentId])} />
     <section className="morning-brief-group">
       <h3>Done</h3>
       {brief.doneCount === 0

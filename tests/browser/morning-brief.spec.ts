@@ -7,17 +7,20 @@ test("empty feeds keep the setup state and skip the morning brief", async ({ pag
   await expect(page.getByRole("region", { name: "Morning brief" })).toHaveCount(0);
 });
 
-test("the morning brief groups open items, clears them, and undoes triage", async ({ page, baseURL }, testInfo) => {
+test("the morning brief clears rows and sections, restores failed clears, and keeps receipts after reload", async ({ page, baseURL }, testInfo) => {
   const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Morning brief " + testInfo.project.name);
   const reports = [
     { verb: "Asked", summary: "Need approval to refund the customer.", category: "finance", status: "pending", attention: "needs_you", system: "Stripe", externalId: "brief-needs", url: "https://example.test/refund" },
     { verb: "Sent", summary: "Failed to send the launch note.", category: "communication", status: "failed", system: "Email", externalId: "brief-failed" },
+    { verb: "Queued", summary: "Failed to queue the announcement.", category: "communication", status: "failed", system: "Email", externalId: "brief-retry" },
     { verb: "Submitted", summary: "Submitted the listing for marketplace review.", category: "other", status: "pending", system: "Marketplace", externalId: "brief-wait" },
     { verb: "Pushed", summary: "Pushed the overnight fix.", category: "code", status: "completed", system: "GitHub", externalId: "brief-done", value: 18.25, currency: "USD" },
   ];
+  const ids = new Map<string, string>();
   for (const report of reports) {
     const response = await page.request.post("/api/actions", { headers, data: { agentName: "Brief agent", ...report } });
     expect(response.status()).toBe(201);
+    ids.set(report.externalId, (await response.json()).id);
   }
 
   await page.goto("/feed?workspaceId=" + workspaceId);
@@ -32,56 +35,77 @@ test("the morning brief groups open items, clears them, and undoes triage", asyn
   await expect(page.getByRole("link", { name: "Open items" })).toBeVisible();
 
   const needs = brief.locator(".morning-brief-item").filter({ hasText: "Need approval to refund the customer." });
-  await needs.getByRole("button", { name: "Resolve" }).click();
-  await expect(needs.getByText("resolved")).toBeVisible();
-  await expect(needs.getByRole("button", { name: "Undo" })).toBeVisible();
+  await needs.getByRole("link", { name: "View" }).click();
+  await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Action details" })).toHaveCount(0);
+
+  const clearNeedsPath = `/api/actions/${ids.get("brief-needs")}/triage`;
+  let releaseClear!: () => void;
+  const allowClear = new Promise<void>(resolve => { releaseClear = resolve; });
+  await page.route(clearNeedsPath, async route => {
+    await allowClear;
+    await route.continue();
+  });
+  const cleared = page.waitForResponse(response => new URL(response.url()).pathname === clearNeedsPath);
+  try {
+    await needs.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(needs).toHaveCount(0);
+  } finally {
+    releaseClear();
+  }
+  expect((await cleared).ok()).toBe(true);
+
+  const failed = brief.getByRole("region", { name: "Failed", exact: true });
+  const retryPath = `/api/actions/${ids.get("brief-retry")}/triage`;
+  await page.route(retryPath, route => route.fulfill({ status: 500 }));
+  await failed.getByRole("button", { name: "Clear all" }).click();
+  await expect(failed.getByRole("alert")).toHaveText("Could not clear 1 item. Try again.");
+  await expect(failed.getByText("Failed to queue the announcement.")).toBeVisible();
+  await expect(failed.getByText("Failed to send the launch note.")).toHaveCount(0);
+  await page.unroute(retryPath);
+
+  await page.reload();
+  await expect(needs).toHaveCount(0);
+  await expect(failed.getByText("Failed to queue the announcement.")).toBeVisible();
+  await expect(failed.getByText("Failed to send the launch note.")).toHaveCount(0);
+  await expect(page.locator(".timeline-event").filter({ hasText: "Need approval to refund the customer." })).toBeVisible();
+  await expect(page.locator(".timeline-event").filter({ hasText: "Failed to send the launch note." })).toBeVisible();
   await page.getByRole("link", { name: "Open items" }).click();
   await expect(page.locator(".timeline-event").filter({ hasText: "Need approval to refund the customer." })).toHaveCount(0);
-  await page.goto("/feed?workspaceId=" + workspaceId);
-  await brief.locator(".morning-brief-item").filter({ hasText: "Need approval to refund the customer." }).getByRole("button", { name: "Undo" }).click();
-  await expect(brief.locator(".morning-brief-item").filter({ hasText: "Need approval to refund the customer." }).getByRole("button", { name: "Resolve" })).toBeVisible();
-  await expect(page.locator(".timeline-event").filter({ hasText: "Failed to send the launch note." })).toBeVisible();
 });
 
-async function expectActionLabelOnOneLine(button: import("@playwright/test").Locator) {
-  await expect(button).toBeVisible();
-  const layout = await button.evaluate(element => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const lineTops = new Set([...range.getClientRects()].map(rect => Math.round(rect.top)));
-    const box = element.getBoundingClientRect();
-    return { lines: lineTops.size, width: box.width, height: box.height, whiteSpace: getComputedStyle(element).whiteSpace };
-  });
-  expect(layout.whiteSpace).toBe("nowrap");
-  expect(layout.lines).toBe(1);
-  expect(layout.width).toBeGreaterThan(layout.height);
-}
-
-test("resolved morning brief actions keep Undo on one line beside long summaries", async ({ page, baseURL }, testInfo) => {
-  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Brief undo layout " + testInfo.project.name);
-  const summary = "Failed to send the launch note to every customer on the waitlist after the payment provider timed out twice.";
+test("morning brief rows keep long summaries compact alongside View and Clear", async ({ page, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Brief row layout " + testInfo.project.name);
+  const summary = "Failed to send the launch note to every customer on the waitlist after the payment provider timed out twice. The scheduled follow-up also needs review.";
   const created = await page.request.post("/api/actions", {
-    headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email", externalId: "brief-undo-layout" },
+    headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email", externalId: "brief-row-layout" },
   });
   expect(created.status()).toBe(201);
 
   await page.goto("/feed?workspaceId=" + workspaceId);
   const brief = page.getByRole("region", { name: "Morning brief" });
   const failed = brief.locator(".morning-brief-item").filter({ hasText: summary });
-  await expect(failed.getByRole("button", { name: "Resolve" })).toBeVisible();
+  const copy = failed.getByText(summary, { exact: true });
+  const view = failed.getByRole("link", { name: "View" });
+  const clear = failed.getByRole("button", { name: "Clear", exact: true });
 
   for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
     await page.setViewportSize({ width, height: 900 });
-    await expectActionLabelOnOneLine(failed.getByRole("button", { name: "Resolve" }));
-    await expectActionLabelOnOneLine(failed.getByRole("button", { name: "Dismiss" }));
-  }
-
-  await failed.getByRole("button", { name: "Resolve" }).click();
-  await expect(failed.getByText("resolved")).toBeVisible();
-  const undo = failed.getByRole("button", { name: "Undo" });
-  for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expectActionLabelOnOneLine(undo);
+    await expect(copy).toBeVisible();
+    await expect(view).toBeVisible();
+    await expect(clear).toBeVisible();
+    const layout = await copy.evaluate(element => {
+      const style = getComputedStyle(element);
+      return {
+        clamp: style.webkitLineClamp, height: element.clientHeight, fullHeight: element.scrollHeight,
+        lineHeight: parseFloat(style.lineHeight), right: element.getBoundingClientRect().right,
+      };
+    });
+    expect(layout.clamp).toBe("2");
+    expect(layout.height).toBeLessThanOrEqual(Math.ceil(layout.lineHeight * 2));
+    if (width <= 390) expect(layout.fullHeight).toBeGreaterThan(layout.height);
+    expect((await view.boundingBox())!.x).toBeGreaterThan(layout.right);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });

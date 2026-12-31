@@ -50,7 +50,7 @@ export type MorningBrief = {
 
 const briefSelect = {
   id: true, agentId: true, agentName: true, agent: actionAgent, summary: true, status: true,
-  attention: true, triageState: true, system: true, url: true, occurredAt: true, triagedAt: true,
+  attention: true, triageState: true, system: true, url: true, occurredAt: true,
   reportedByUser: { select: { name: true } },
 } as const;
 
@@ -96,11 +96,11 @@ export function splitOpenBriefItems(items: MorningBriefItem[], since: string | D
 export function groupMorningBrief(input: {
   since: Date;
   timeZone: string;
-  openAndRecent: Array<Parameters<typeof briefItem>[0] & { triagedAt?: Date | null }>;
+  openItems: Array<Parameters<typeof briefItem>[0]>;
   completed: Array<Parameters<typeof briefItem>[0]>;
   amounts: Array<{ value: number | null; currency: string | null }>;
 }): MorningBrief {
-  const visible = input.openAndRecent.filter(row => isOpenItem(row) || (row.triageState && row.triagedAt && row.triagedAt >= input.since));
+  const visible = input.openItems.filter(isOpenItem);
   const needsYou = visible.filter(row => row.status === "pending" && row.attention === "needs_you").map(briefItem);
   const failed = visible.filter(row => row.status === "failed").map(briefItem);
   const waiting = visible.filter(row => row.status === "pending" && row.attention !== "needs_you").map(briefItem);
@@ -141,12 +141,9 @@ export async function loadMorningBrief(
   const now = options.now ?? new Date();
   const timeZone = validTimeZone(options.timeZone) ?? "UTC";
   const since = morningBriefSince(now, timeZone);
-  const [openAndRecent, completed, amounts] = await Promise.all([
+  const [openItems, completed, amounts] = await Promise.all([
     db.action.findMany({
-      where: { AND: [access.where, { workspaceId }, { OR: [
-        { status: { in: ["failed", "pending"] }, triageState: null },
-        { triageState: { in: ["resolved", "dismissed"] }, triagedAt: { gte: since } },
-      ] }] },
+      where: { AND: [access.where, { workspaceId, status: { in: ["failed", "pending"] }, triageState: null }] },
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       select: briefSelect,
     }),
@@ -160,7 +157,7 @@ export async function loadMorningBrief(
       select: { value: true, currency: true },
     }),
   ]);
-  const brief = groupMorningBrief({ since, timeZone, openAndRecent, completed, amounts });
+  const brief = groupMorningBrief({ since, timeZone, openItems, completed, amounts });
   brief.hasntReported = await loadOverdueWatchedAgents(workspaceId, access, { now });
   return brief;
 }
