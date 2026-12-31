@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import { db } from "./db";
 import { PULSE_CACHE_SECONDS, emptyPulseSnapshot, pulseSnapshotFromFacts, type PulseActionFact, type PulseSnapshot } from "./pulse";
 
-export const PULSE_ACTION_GROUP_BY = ["category", "status", "agentId", "system"] as const;
+export const PULSE_ACTION_GROUP_BY = ["category", "status", "agentId", "system", "objectType"] as const;
 export const PULSE_AGENT_SELECT = { id: true, platform: true } as const;
 
 export async function loadPulseFacts(client: PrismaClient = db): Promise<PulseActionFact[]> {
@@ -16,6 +16,7 @@ export async function loadPulseFacts(client: PrismaClient = db): Promise<PulseAc
     category: group.category,
     status: group.status,
     system: group.system,
+    objectType: group.objectType,
     platform: group.agentId ? platforms.get(group.agentId) ?? null : null,
     count: group._count._all,
   }));
@@ -31,6 +32,6 @@ export async function loadPulseSnapshot(client: PrismaClient = db): Promise<Puls
 
 export const getPulseSnapshot = unstable_cache(
   async () => loadPulseSnapshot(),
-  ["monologue-pulse-live-v3"],
+  ["monologue-pulse-live-v4"],
   { revalidate: PULSE_CACHE_SECONDS, tags: ["pulse"] },
 );

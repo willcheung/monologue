@@ -30,8 +30,8 @@ afterEach(() => {
 describe("public pulse page", () => {
   it("renders live anonymized totals when reported actions exist", async () => {
     snapshot.current = pulseSnapshotFromFacts([
-      { category: "communication", status: "completed", platform: "Claude Code", system: "Gmail", count: 5 },
-      { category: "communication", status: "completed", platform: "Claude Code", system: "LinkedIn", count: 2 },
+      { category: "communication", status: "completed", platform: "Claude Code", system: "LinkedIn", objectType: "direct_message", count: 5 },
+      { category: "communication", status: "completed", platform: "Claude Code", system: "LinkedIn", objectType: "SECRET_OBJECT_TYPE", count: 2 },
       { category: "social", status: "completed", platform: "Claude Code", count: 1 },
       { category: "code", status: "failed", platform: "Codex", count: 2 },
       { category: "calendar", status: "pending", platform: "Jane Custom Platform", count: 1 },
@@ -56,6 +56,8 @@ describe("public pulse page", () => {
     expect(html).toContain("Communication");
     expect(html).toContain("Social media");
     expect(html).not.toContain("LinkedIn");
+    expect(html).not.toContain("objectType");
+    expect(html).not.toContain("direct_message");
     expect(html).toContain("Other agents");
     expect(html).not.toContain("Jane Custom Platform");
     expect(html).not.toContain("SECRET_");

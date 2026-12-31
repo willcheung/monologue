@@ -77,24 +77,42 @@ describe("pulse privacy and aggregation", () => {
   });
 
   it.each([
-    "X", "Twitter", "Buffer", "Threads", "Substack", "  Substack\t NOTES  ", "LinkedIn",
+    "X", "Twitter", "  X (formerly\tTwitter) ", "Twitter/X", "X/Twitter", " X.COM ", "twitter.com",
+    "Buffer", "Threads", "Threads.net", "threads.com", "Substack", "  Substack\t NOTES  ", "LinkedIn", "linkedin.com",
     "Reddit", "YouTube", "Instagram", "TikTok", "Bluesky", "Mastodon", "Typefully", "Hypefury",
-  ])("counts historical %s reports as social", (system) => {
+    "bsky", "bsky.app",
+  ])("counts fallback %s reports as social", (system) => {
     const snapshot = pulseSnapshotFromFacts(facts(2, { system }));
     expect(snapshot).toMatchObject({ totalActions: 2, categories: [{ id: "social", label: "Social media", sharePercent: 100 }] });
   });
 
   it.each([
     "Gmail", "Slack", "iMessage", "Resend", "Outlook", "WhatsApp", "Discord", "Teams",
-    "Twitter alerts to Slack", "Unknown platform", undefined,
-  ])("keeps historical %s reports under communication", (system) => {
+    "Twitter alerts to Slack", "x.com.example", "my bsky.app integration", "Unknown platform", undefined,
+  ])("keeps %s reports under communication", (system) => {
     const snapshot = pulseSnapshotFromFacts(facts(1, { system }));
     expect(snapshot.categories).toEqual([expect.objectContaining({ id: "communication" })]);
   });
 
+  it.each(["direct_message", " DM ", "private_message", "Direct-Message", " Private\tMessage "])(
+    "keeps LinkedIn messages under communication when objectType is %s",
+    (objectType) => {
+      const snapshot = pulseSnapshotFromFacts(facts(1, { system: "LinkedIn", objectType }));
+      expect(snapshot.categories).toEqual([expect.objectContaining({ id: "communication" })]);
+    },
+  );
+
+  it.each([null, "post", "message", "direct_message_settings"])(
+    "keeps the social fallback when objectType is %s",
+    (objectType) => {
+      const snapshot = pulseSnapshotFromFacts(facts(1, { system: "Twitter/X", objectType }));
+      expect(snapshot.categories).toEqual([expect.objectContaining({ id: "social" })]);
+    },
+  );
+
   it("honors native categories even when the system suggests a different category", () => {
     const snapshot = pulseSnapshotFromFacts([
-      ...facts(1, { category: "social", system: "Unknown platform" }),
+      ...facts(1, { category: "social", system: "LinkedIn", objectType: "dm" }),
       ...facts(1, { category: "task", system: "Threads" }),
     ]);
     expect(snapshot.categories.map(row => row.id)).toEqual(["social", "task"]);
@@ -116,7 +134,7 @@ describe("pulse privacy and aggregation", () => {
       for (const key of Object.keys(row)) expect(keys.row).toContain(key);
       for (const field of keys.privateFields) expect(row).not.toHaveProperty(field);
     }
-    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId", "system"]);
+    expect(PULSE_ACTION_GROUP_BY).toEqual(["category", "status", "agentId", "system", "objectType"]);
     expect(PULSE_AGENT_SELECT).toEqual({ id: true, platform: true });
     expect(JSON.stringify(PULSE_AGENT_SELECT)).not.toMatch(/name|displayName|description/);
     expect(JSON.stringify(PULSE_ACTION_GROUP_BY)).not.toMatch(/summary|url|workspaceId|agentName/);

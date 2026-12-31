@@ -60,9 +60,19 @@ const PLATFORM_ALIASES: Record<string, PulsePlatformId> = {
 const CATEGORY_SET = new Set<string>(CATEGORIES);
 const STATUS_SET = new Set<string>(STATUSES);
 const SOCIAL_SYSTEMS = new Set([
-  "x", "twitter", "buffer", "threads", "substack", "substack notes", "linkedin", "reddit",
-  "youtube", "instagram", "tiktok", "bluesky", "mastodon", "typefully", "hypefury",
+  "x", "twitter", "x (formerly twitter)", "x/twitter", "twitter/x", "x.com", "twitter.com",
+  "threads", "threads.net", "threads.com",
+  "bluesky", "bsky", "bsky.app",
+  "linkedin", "linkedin.com",
+  "reddit", "reddit.com",
+  "youtube", "youtube.com",
+  "instagram", "instagram.com",
+  "tiktok", "tiktok.com",
+  "mastodon", "mastodon.social",
+  "substack", "substack notes", "substack.com",
+  "buffer", "buffer.com", "typefully", "typefully.com", "hypefury", "hypefury.com",
 ]);
+const DIRECT_MESSAGE_TYPES = new Set(["dm", "direct message", "private message"]);
 
 export type PulseSource = "live" | "empty";
 
@@ -91,6 +101,7 @@ export type PulseActionFact = {
   status: string;
   platform: string | null;
   system?: string;
+  objectType?: string | null;
   count?: number;
 };
 
@@ -103,8 +114,11 @@ function normalizePulseName(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-export function normalizePulseCategory(category: string, system?: string): ActionCategory {
-  if (category === "communication" && system && SOCIAL_SYSTEMS.has(normalizePulseName(system))) return "social";
+export function normalizePulseCategory(category: string, system?: string, objectType?: string | null): ActionCategory {
+  if (category === "communication" && system && SOCIAL_SYSTEMS.has(normalizePulseName(system))) {
+    const messageType = normalizePulseName((objectType ?? "").replace(/[_-]+/g, " "));
+    return DIRECT_MESSAGE_TYPES.has(messageType) ? "communication" : "social";
+  }
   return CATEGORY_SET.has(category) ? category as ActionCategory : "other";
 }
 
@@ -183,7 +197,7 @@ export function pulseSnapshotFromFacts(facts: PulseActionFact[]): PulseSnapshot 
     const status = normalizePulseStatus(fact.status);
     if (!status) continue;
     const count = fact.count && fact.count > 0 ? fact.count : 1;
-    const category = normalizePulseCategory(fact.category, fact.system);
+    const category = normalizePulseCategory(fact.category, fact.system, fact.objectType);
     const platform = normalizePulsePlatform(fact.platform);
     totalActions += count;
     const categoryBucket = categories.get(category) ?? emptyBucket();

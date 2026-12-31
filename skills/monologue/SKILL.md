@@ -144,7 +144,7 @@ In Grok Bot, pass your current Bot name in `metadata.grokBotName` on each `repor
 
 POST JSON to `$MONOLOGUE_URL/api/actions` with `Authorization: Bearer $MONOLOGUE_API_KEY`. When `MONOLOGUE_URL` is unset, POST to `https://www.monologue.events/api/actions`.
 
-Required fields are `agentName`, `verb`, `summary`, `category`, `status`, and `system`. Valid categories are `communication`, `social`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, and `other`. Use `communication` for email, chat, and direct messages. Use `social` for posts, replies, and updates published on social platforms. Use `source: self_reported` unless another source is explicitly known.
+Required fields are `agentName`, `verb`, `summary`, `category`, `status`, and `system`. Valid categories are `communication`, `social`, `calendar`, `purchase`, `reservation`, `finance`, `code`, `file`, `task`, `account`, `crm`, `database`, `deployment`, `form`, and `other`. Use `communication` for email, chat, and direct messages. When reporting a direct message on a social platform, set `objectType` to `direct_message`. Use `social` for posts, replies, and updates published on social platforms. Use `source: self_reported` unless another source is explicitly known.
 
 Call the endpoint directly in any environment. When this skill was installed from the repository, the dependency-free helper is also available:
 
