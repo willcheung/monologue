@@ -72,6 +72,7 @@ describe("MorningBrief demoMode interactions", () => {
     try {
       await act(async () => { button(row, "Clear").click(); });
       expect(page.textContent).not.toContain(failed.summary);
+      expect(page.querySelector('[role="status"]')?.textContent).toContain("This browser blocked saving it");
     } finally {
       storage.mockRestore();
     }

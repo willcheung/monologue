@@ -1009,6 +1009,13 @@ describe("needs you reporting, open timeline, and triage", () => {
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ success: true, id: finishedId, duplicate: true });
     expect(await fixture.db.action.count({ where: { workspaceId: "route-workspace" } })).toBe(3);
+
+    fixture.context.mockResolvedValue({ user: { id: "route-owner" }, workspace: { id: "route-workspace" } });
+    const alreadyResolved = await fixture.db.action.findUniqueOrThrow({ where: { id: pendingId } });
+    const staleClear = await triageRequest(pendingId, { state: "dismissed", onlyIfOpen: true });
+    expect(staleClear.status).toBe(200);
+    expect((await staleClear.json()).action.triageState).toBe("resolved");
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: pendingId } })).toEqual(alreadyResolved);
   });
 
   it("returns attention, triageState, and open items from REST and MCP timeline reads", async () => {
@@ -1082,7 +1089,7 @@ describe("needs you reporting, open timeline, and triage", () => {
     expect(brief.doneCount).toBe(1);
     expect(brief.reportedAmounts[0]).toMatchObject({ currency: "USD", total: 12.5 });
 
-    expect((await triageRequest(brief.needsYou[0].id, { state: "dismissed" })).status).toBe(200);
+    expect((await triageRequest(brief.needsYou[0].id, { state: "dismissed", onlyIfOpen: true })).status).toBe(200);
     expect((await triageRequest(brief.failed[0].id, { state: "resolved" })).status).toBe(200);
     expect(await (await requestBrief()).json()).toMatchObject({
       needsYou: [], failed: [], waiting: brief.waiting, done: brief.done, doneCount: 1, reportedAmounts: brief.reportedAmounts,

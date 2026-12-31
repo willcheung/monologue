@@ -7,7 +7,8 @@ import { isCloudMode } from "@/lib/runtime";
 
 const input = z.object({
   state: z.enum(TRIAGE_STATES).nullable(),
-}).strict();
+  onlyIfOpen: z.literal(true).optional(),
+}).strict().refine(value => !value.onlyIfOpen || value.state === "dismissed");
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -20,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return workspaceJson({ error: "Choose resolved, dismissed, or undo." }, 400);
     const { id } = await params;
-    const action = await triageAction(context.workspace.id, id, parsed.data.state, context.user?.id ?? null);
+    const action = await triageAction(context.workspace.id, id, parsed.data.state, context.user?.id ?? null, parsed.data.onlyIfOpen);
     return workspaceJson({ success: true, action });
   } catch (error) {
     return workspaceFailure(error);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { feedHref } from "@/lib/feed-query";
@@ -25,8 +25,8 @@ function BriefItem({ item, queryString, basePath, busy, onClear }: {
       </p>
     </div>
     <div className="morning-brief-actions">
-      <Link href={briefActionHref(basePath, queryString, item.id)} prefetch={false} scroll={false} aria-describedby={summaryId}>View</Link>
-      <button type="button" disabled={busy} aria-describedby={summaryId} onClick={onClear}>Clear</button>
+      <Link href={briefActionHref(basePath, queryString, item.id)} prefetch={false} scroll={false} aria-label={`View: ${item.summary}`}>View</Link>
+      <button type="button" aria-disabled={busy} aria-describedby={summaryId} onClick={onClear}>Clear</button>
     </div>
   </li>;
 }
@@ -78,16 +78,23 @@ function SilenceGroup({ items, workspaceId, demoMode, basePath, onPause }: {
   </section>;
 }
 
-function BriefGroup({ title, items, queryString, basePath, onClear }: {
+function BriefGroup({ title, items, queryString, basePath, onClear, focusBrief }: {
   title: string; items: MorningBriefItem[]; queryString: string; basePath: string;
   onClear: (ids: string[]) => Promise<number>;
+  focusBrief: () => void;
 }) {
   const headingId = useId();
+  const list = useRef<HTMLUListElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (items.length === 0) return null;
 
-  async function clear(ids: string[]) {
+  async function clear(ids: string[], rowIndex?: number) {
+    if (busy) return;
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("li button");
+    const next = rowIndex === undefined ? undefined : buttons?.[rowIndex + 1] ?? buttons?.[rowIndex - 1];
+    if (next) next.focus();
+    else focusBrief();
     setBusy(true);
     setError("");
     const failed = await onClear(ids);
@@ -100,7 +107,7 @@ function BriefGroup({ title, items, queryString, basePath, onClear }: {
       <h3 id={headingId}>{title}</h3>
       <button type="button" disabled={busy} onClick={() => void clear(items.map(item => item.id))}>Clear all</button>
     </div>
-    <ul>{items.map(item => <BriefItem key={item.id} item={item} queryString={queryString} basePath={basePath} busy={busy} onClear={() => void clear([item.id])} />)}</ul>
+    <ul ref={list}>{items.map((item, index) => <BriefItem key={item.id} item={item} queryString={queryString} basePath={basePath} busy={busy} onClear={() => void clear([item.id], index)} />)}</ul>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -142,16 +149,27 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
 }) {
   const seed = briefProp ?? initialBrief;
   const router = useRouter();
-  const [localized, setLocalized] = useState<{ seed: MorningBrief; brief: MorningBrief }>();
-  const [clearedIds, setClearedIds] = useState<Set<string>>(() => new Set());
+  const [localized, setLocalized] = useState<MorningBrief>();
+  const [clearedIds, setClearedIds] = useState<Map<string, "pending" | "saved">>(() => new Map());
+  const [demoSaveFailed, setDemoSaveFailed] = useState(false);
   const [pausedAgents, setPausedAgents] = useState<string[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
   const stored = useSyncExternalStore(
     demoMode ? subscribeToDemoStorage : ignoreStorage,
     demoMode ? readDemoStorage : emptyStorage,
     emptyStorage,
   );
   const storedIds = new Set(demoClearedIds(stored));
-  const brief = localized && localized.seed === seed ? localized.brief : seed ?? EMPTY_BRIEF;
+  const openBrief = seed ?? EMPTY_BRIEF;
+  const brief = localized ?? openBrief;
+
+  // Open items have no timezone cutoff. Use the latest server seed for them,
+  // while the localized window stays visible until the browser fetch completes.
+  if (!demoMode && clearedIds.size > 0) {
+    const openIds = new Set([...openBrief.needsYou, ...openBrief.failed, ...openBrief.waiting].map(item => item.id));
+    const remaining = new Map([...clearedIds].filter(([id, state]) => state === "pending" || openIds.has(id)));
+    if (remaining.size !== clearedIds.size) setClearedIds(remaining);
+  }
 
   useEffect(() => {
     if (demoMode || !seed) return;
@@ -161,42 +179,52 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
     const query = new URLSearchParams({ workspaceId, view: "brief", timeZone });
     void fetch(`/api/feed?${query}`, { cache: "no-store", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
-      .then(next => { if (next && !controller.signal.aborted) setLocalized({ seed, brief: next }); })
+      .then(next => { if (next && !controller.signal.aborted) setLocalized(next); })
       .catch(() => {});
     return () => controller.abort();
   }, [demoMode, seed, workspaceId]);
 
   async function clearItems(ids: string[]) {
-    setClearedIds(current => new Set([...current, ...ids]));
+    setClearedIds(current => {
+      const next = new Map(current);
+      for (const id of ids) next.set(id, demoMode ? "saved" : "pending");
+      return next;
+    });
     if (demoMode) {
       try {
-        const next = new Set([...demoClearedIds(readDemoStorage()), ...clearedIds, ...ids]);
+        const next = new Set([...demoClearedIds(readDemoStorage()), ...clearedIds.keys(), ...ids]);
         window.localStorage.setItem(DEMO_CLEARED_KEY, JSON.stringify([...next]));
+        setDemoSaveFailed(false);
       } catch {
-        // Keep the optimistic state when browser storage is unavailable.
+        setDemoSaveFailed(true);
       }
       return 0;
     }
 
-    const failed = new Set<string>();
-    for (const id of ids) {
+    const results = await Promise.all(ids.map(async id => {
       try {
         const response = await fetch(`/api/actions/${encodeURIComponent(id)}/triage`, {
           method: "POST",
+          keepalive: true,
           headers: { "Content-Type": "application/json", "x-monologue-workspace": workspaceId },
-          body: JSON.stringify({ state: "dismissed" }),
+          body: JSON.stringify({ state: "dismissed", onlyIfOpen: true }),
         });
-        if (!response.ok) failed.add(id);
+        return { id, saved: response.ok };
       } catch {
-        failed.add(id);
+        return { id, saved: false };
       }
-    }
-
-    if (failed.size > 0) {
-      setClearedIds(current => new Set([...current].filter(id => !failed.has(id))));
-    }
-    if (failed.size < ids.length) router.refresh();
-    return failed.size;
+    }));
+    setClearedIds(current => {
+      const next = new Map(current);
+      for (const { id, saved } of results) {
+        if (saved) next.set(id, "saved");
+        else next.delete(id);
+      }
+      return next;
+    });
+    const failed = results.filter(result => !result.saved).length;
+    if (failed < ids.length) router.refresh();
+    return failed;
   }
 
   const visible = (items: MorningBriefItem[]) => items.filter(item => !clearedIds.has(item.id) && !storedIds.has(item.id));
@@ -204,15 +232,17 @@ export function MorningBriefPanel({ initialBrief, brief: briefProp, workspaceId,
   if (!seed) return null;
 
   const amounts = brief.reportedAmounts.map(amount => amount.label).join(" · ");
+  const focusBrief = () => heading.current?.focus();
 
   return <section className="morning-brief" aria-label="Morning brief">
     <div className="morning-brief-heading">
-      <h2>Morning brief</h2>
+      <h2 ref={heading} tabIndex={-1}>Morning brief</h2>
       <p>Since 6:00 PM yesterday. Open items stay until you clear them.</p>
     </div>
-    <BriefGroup title="Needs you" items={visible(brief.needsYou)} queryString={queryString} basePath={basePath} onClear={clearItems} />
-    <BriefGroup title="Failed" items={visible(brief.failed)} queryString={queryString} basePath={basePath} onClear={clearItems} />
-    <BriefGroup title="Waiting elsewhere" items={visible(brief.waiting)} queryString={queryString} basePath={basePath} onClear={clearItems} />
+    {demoSaveFailed && <p role="status">Cleared for now. This browser blocked saving it, so it will be back after a reload.</p>}
+    <BriefGroup title="Needs you" items={visible(openBrief.needsYou)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
+    <BriefGroup title="Failed" items={visible(openBrief.failed)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
+    <BriefGroup title="Waiting elsewhere" items={visible(openBrief.waiting)} queryString={queryString} basePath={basePath} onClear={clearItems} focusBrief={focusBrief} />
     <SilenceGroup items={(brief.hasntReported ?? []).filter(item => !pausedAgents.includes(item.agentId))} workspaceId={workspaceId} demoMode={demoMode} basePath={basePath} onPause={agentId => setPausedAgents(current => [...current, agentId])} />
     <section className="morning-brief-group">
       <h3>Done</h3>

@@ -35,7 +35,7 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
   await expect(page.getByRole("link", { name: "Open items" })).toBeVisible();
 
   const needs = brief.locator(".morning-brief-item").filter({ hasText: "Need approval to refund the customer." });
-  await needs.getByRole("link", { name: "View" }).click();
+  await needs.getByRole("link", { name: "View: Need approval to refund the customer.", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Action details" })).toHaveCount(0);
@@ -51,6 +51,7 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
   try {
     await needs.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(needs).toHaveCount(0);
+    await expect(brief.getByRole("heading", { name: "Morning brief" })).toBeFocused();
   } finally {
     releaseClear();
   }
@@ -58,7 +59,12 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
 
   const failed = brief.getByRole("region", { name: "Failed", exact: true });
   const retryPath = `/api/actions/${ids.get("brief-retry")}/triage`;
+  const retryRow = failed.locator(".morning-brief-item").filter({ hasText: "Failed to queue the announcement." });
+  const otherRow = failed.locator(".morning-brief-item").filter({ hasText: "Failed to send the launch note." });
   await page.route(retryPath, route => route.fulfill({ status: 500 }));
+  await retryRow.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(otherRow.getByRole("button", { name: "Clear", exact: true })).toBeFocused();
+  await expect(failed.getByRole("alert")).toHaveText("Could not clear 1 item. Try again.");
   await failed.getByRole("button", { name: "Clear all" }).click();
   await expect(failed.getByRole("alert")).toHaveText("Could not clear 1 item. Try again.");
   await expect(failed.getByText("Failed to queue the announcement.")).toBeVisible();
@@ -75,6 +81,110 @@ test("the morning brief clears rows and sections, restores failed clears, and ke
   await expect(page.locator(".timeline-event").filter({ hasText: "Need approval to refund the customer." })).toHaveCount(0);
 });
 
+test("Clear all sends every triage request before any response and survives a reload during the batch", async ({ page, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Concurrent brief clears " + testInfo.project.name);
+  const paths = new Set<string>();
+  for (const summary of ["Could not send the invoice.", "Could not send the receipt."]) {
+    const created = await page.request.post("/api/actions", {
+      headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
+    });
+    expect(created.status()).toBe(201);
+    paths.add(`/api/actions/${(await created.json()).id}/triage`);
+  }
+
+  const saved = new Set<string>();
+  let releaseResponses!: () => void;
+  const allowResponses = new Promise<void>(resolve => { releaseResponses = resolve; });
+  await page.route(url => paths.has(url.pathname), async route => {
+    const response = await route.fetch();
+    if (response.ok()) saved.add(new URL(route.request().url()).pathname);
+    await allowResponses;
+    await route.fulfill({ response });
+  });
+
+  await page.goto("/feed?workspaceId=" + workspaceId);
+  const brief = page.getByRole("region", { name: "Morning brief" });
+  const failed = brief.getByRole("region", { name: "Failed", exact: true });
+  try {
+    await failed.getByRole("button", { name: "Clear all" }).click();
+    await expect(brief.getByRole("heading", { name: "Morning brief" })).toBeFocused();
+    // Both writes must reach the server before the client receives either response.
+    await expect.poll(() => saved.size).toBe(paths.size);
+    await page.reload();
+    await expect(failed).toHaveCount(0);
+    await expect(page.locator(".timeline-event").filter({ hasText: "Could not send" })).toHaveCount(2);
+  } finally {
+    releaseResponses();
+  }
+});
+
+test("a cleared row can reappear after undo and an in-place refresh", async ({ page, baseURL }, testInfo) => {
+  const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Reopened brief row " + testInfo.project.name);
+  const summary = "Could not send the reminder.";
+  const created = await page.request.post("/api/actions", {
+    headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+
+  await page.goto("/feed?workspaceId=" + workspaceId);
+  const brief = page.getByRole("region", { name: "Morning brief" });
+  const row = brief.locator(".morning-brief-item").filter({ hasText: summary });
+  await row.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.locator(".timeline-event").getByText("dismissed", { exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  const reopened = await page.request.post(`/api/actions/${id}/triage`, {
+    headers: { origin: baseURL!, "x-monologue-workspace": workspaceId }, data: { state: null },
+  });
+  expect(reopened.ok()).toBe(true);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(row).toBeVisible();
+});
+
+test.describe("localized brief", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("keeps localized amounts visible while fetching a new window", async ({ page, baseURL }, testInfo) => {
+    const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Localized brief " + testInfo.project.name);
+    const summary = "Could not send the localized report.";
+    const created = await page.request.post("/api/actions", {
+      headers, data: { agentName: "Brief agent", verb: "Sent", summary, category: "communication", status: "failed", system: "Email" },
+    });
+    expect(created.status()).toBe(201);
+
+    let delayRefresh = false;
+    let refreshRequests = 0;
+    let releaseRefresh!: () => void;
+    const allowRefresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    await page.route(url => url.pathname === "/api/feed" && url.searchParams.get("timeZone") === "America/Los_Angeles", async route => {
+      const refreshing = delayRefresh;
+      if (refreshing) refreshRequests++;
+      const response = await route.fetch();
+      const brief = await response.json();
+      if (refreshing) await allowRefresh;
+      const total = refreshing ? 24 : 12;
+      await route.fulfill({ response, json: { ...brief, reportedAmounts: [{ currency: "USD", total, label: `$${total}.00` }] } });
+    });
+
+    await page.goto("/feed?workspaceId=" + workspaceId);
+    const brief = page.getByRole("region", { name: "Morning brief" });
+    // The modal suppresses background accessibility roles while open.
+    const amount = page.locator(".morning-brief-amounts");
+    try {
+      await expect(amount).toHaveText("Reported amounts: $12.00");
+      delayRefresh = true;
+      await brief.getByRole("link", { name: `View: ${summary}`, exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
+      await expect.poll(() => refreshRequests).toBeGreaterThan(0);
+      await expect(amount).toHaveText("Reported amounts: $12.00");
+    } finally {
+      releaseRefresh();
+    }
+    await expect(amount).toHaveText("Reported amounts: $24.00");
+  });
+});
+
 test("morning brief rows keep long summaries compact alongside View and Clear", async ({ page, baseURL }, testInfo) => {
   const { workspaceId, headers } = await reportingWorkspace(page.request, baseURL!, "Brief row layout " + testInfo.project.name);
   const summary = "Failed to send the launch note to every customer on the waitlist after the payment provider timed out twice. The scheduled follow-up also needs review.";
@@ -87,7 +197,7 @@ test("morning brief rows keep long summaries compact alongside View and Clear", 
   const brief = page.getByRole("region", { name: "Morning brief" });
   const failed = brief.locator(".morning-brief-item").filter({ hasText: summary });
   const copy = failed.getByText(summary, { exact: true });
-  const view = failed.getByRole("link", { name: "View" });
+  const view = failed.getByRole("link", { name: `View: ${summary}`, exact: true });
   const clear = failed.getByRole("button", { name: "Clear", exact: true });
 
   for (const width of testInfo.project.name === "mobile" ? [390, 320] : [1280, 800, 761]) {
