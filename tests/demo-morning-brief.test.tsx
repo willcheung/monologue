@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { demoMorningBrief } from "@/lib/demo-feed";
+import { groupMorningBrief } from "@/lib/morning-brief";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/link", () => ({
@@ -9,6 +10,26 @@ vi.mock("next/link", () => ({
 }));
 
 import { MorningBrief } from "@/components/morning-brief";
+import { ActionCard } from "@/components/action-card";
+
+describe("MorningBrief reported amounts", () => {
+  it("omits an unpriced count from totals and displays it as a plain number on the timeline", () => {
+    const action = {
+      id: "count", agentName: "Codex", summary: "Updated database rows", category: "data", status: "completed",
+      system: "Database", project: null, metadata: null, occurredAt: "2026-12-20T08:00:00Z", value: 79, currency: null,
+    };
+    const brief = groupMorningBrief({
+      since: new Date("2026-12-19T18:00:00Z"), timeZone: "UTC", openItems: [], completed: [], amounts: [action],
+    });
+    const briefHtml = renderToStaticMarkup(<MorningBrief brief={brief} workspaceId="test" queryString="" />);
+    const cardHtml = renderToStaticMarkup(<ActionCard action={action} />);
+    expect(brief.reportedAmounts).toEqual([]);
+    expect(briefHtml).not.toContain("Reported amounts");
+    expect(briefHtml).not.toContain("$79.00");
+    expect(cardHtml).toContain('<span class="amount">79</span>');
+    expect(cardHtml).not.toContain("$79.00");
+  });
+});
 
 describe("MorningBrief demoMode", () => {
   it("renders sample failed, pending, and silent-agent items with demo action links", () => {
