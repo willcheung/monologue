@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { requireWorkspaceAccess, workspaceAccess } from "./workspace-access";
 import { ACTION_WRITE_SCOPE, prepareWorkspaceApiKey } from "./api-keys";
+import { resolveRegisteredAgent } from "./agent-identity";
 import { CONNECTION_LIFETIME_SECONDS, CONNECTION_POLL_INTERVAL_SECONDS } from "./connect-schema";
 
 const CONNECTION_LIFETIME_MS = CONNECTION_LIFETIME_SECONDS * 1000;
@@ -87,35 +88,14 @@ export async function claimAgentConnection(id: string, deviceCode: string) {
     });
     if (!claimed.count) return { status: "claimed" as const };
 
-    const existingAgent = await transaction.agent.findFirst({
-      where: {
-        workspaceId: connection.workspaceId,
-        name: connection.agentName,
-        connectedByUserId: connection.approvedByUserId,
-        grokBotIdentity: null,
-        deletedAt: null,
-        OR: connection.platform ? [{ platform: connection.platform }, { platform: null }] : [{ platform: null }],
-      },
-      orderBy: { createdAt: "asc" },
+    const agent = await resolveRegisteredAgent(transaction, {
+      workspaceId: connection.workspaceId,
+      name: connection.agentName,
+      connectedByUserId: connection.approvedByUserId,
+      platform: connection.platform,
+      skillVersion: connection.skillVersion,
+      unspecifiedPlatform: "none",
     });
-    const agent = existingAgent
-      ? await transaction.agent.update({
-          where: { id: existingAgent.id },
-          data: {
-            platform: connection.platform ?? existingAgent.platform,
-            skillVersion: connection.skillVersion,
-            connectedByUserId: connection.approvedByUserId,
-          },
-        })
-      : await transaction.agent.create({
-          data: {
-            workspaceId: connection.workspaceId,
-            name: connection.agentName,
-            platform: connection.platform,
-            skillVersion: connection.skillVersion,
-            connectedByUserId: connection.approvedByUserId,
-          },
-        });
     const prepared = prepareWorkspaceApiKey(connection.workspaceId, connection.agentName, {
       agentId: agent.id,
       createdByUserId: connection.approvedByUserId ?? undefined,

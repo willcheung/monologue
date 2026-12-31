@@ -342,6 +342,75 @@ describe("Grok Bot profile attribution", () => {
     expect(actions.find(action => action.workspaceId === otherWorkspace)).toMatchObject({ reportedByUserId: "u2", agent: { name: "Foreign Bot" } });
     expect(new Set(actions.map(action => action.agentId)).size).toBe(3);
   });
+
+  it("reuses each Grok Bot profile by name when a shared grant rotates onto new conversation IDs", async () => {
+    const original = await connectedCursor();
+    const ceo = reportActionOutputSchema.parse((await report(original, "grok-ceo-before", trace("1".repeat(64)), "Monologue CEO")).structuredContent);
+    const dude = reportActionOutputSchema.parse((await report(original, "grok-dude-before", trace("2".repeat(64)), "Dude")).structuredContent);
+    const ceoAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: ceo.id } })).agentId;
+    const dudeAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: dude.id } })).agentId;
+    expect(ceoAgentId).toBeTruthy();
+    expect(dudeAgentId).not.toBe(ceoAgentId);
+
+    const reconnect = await connectedCursor();
+    const ceoAgain = reportActionOutputSchema.parse((await report(reconnect, "grok-ceo-after", trace("3".repeat(64)), "  monologue ceo ")).structuredContent);
+    const dudeAgain = reportActionOutputSchema.parse((await report(reconnect, "grok-dude-after", trace("4".repeat(64)), undefined, { grokBotName: "Dude" })).structuredContent);
+    const research = reportActionOutputSchema.parse((await report(reconnect, "grok-research-new", trace("5".repeat(64)), "Research Desk")).structuredContent);
+    const rows = await fixture.db.action.findMany({ where: { id: { in: [ceoAgain.id, dudeAgain.id, research.id] } } });
+    expect(rows.find(row => row.id === ceoAgain.id)?.agentId).toBe(ceoAgentId);
+    expect(rows.find(row => row.id === dudeAgain.id)?.agentId).toBe(dudeAgentId);
+    expect(rows.find(row => row.id === research.id)?.agentId).not.toBe(ceoAgentId);
+    expect(rows.find(row => row.id === research.id)?.agentId).not.toBe(dudeAgentId);
+    expect(await fixture.db.action.count({ where: { agentId: ceoAgentId! } })).toBe(2);
+    expect(await fixture.db.agent.count({ where: { workspaceId: sharedWorkspace, name: "Research Desk", deletedAt: null } })).toBe(1);
+
+    const foreign = await connectedCursor(otherWorkspace, "u2");
+    const foreignCeo = reportActionOutputSchema.parse((await report(foreign, "grok-ceo-foreign", trace("6".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: foreignCeo.id } })).agentId).not.toBe(ceoAgentId);
+  });
+
+  it("keeps an older active grant on the same Bot after reconnect and does not merge same-named Bots", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { id: "grok-old-grant-fixture", name: "Old grant fixture", ownerId: "u1" } });
+    const original = await connectedCursor(workspace.id);
+    const ceo = reportActionOutputSchema.parse((await report(original, "old-grant-ceo", trace("7".repeat(64)), "Monologue CEO")).structuredContent);
+    const assistantA = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-a", trace("8".repeat(64)), "Assistant")).structuredContent);
+    const assistantB = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-b", trace("9".repeat(64)), "Assistant")).structuredContent);
+    const ceoAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: ceo.id } })).agentId!;
+    const assistantAId = (await fixture.db.action.findUniqueOrThrow({ where: { id: assistantA.id } })).agentId!;
+    const assistantBId = (await fixture.db.action.findUniqueOrThrow({ where: { id: assistantB.id } })).agentId!;
+    expect(new Set([ceoAgentId, assistantAId, assistantBId]).size).toBe(3);
+
+    const reconnect = await connectedCursor(workspace.id);
+    const ceoReconnect = reportActionOutputSchema.parse((await report(reconnect, "old-grant-ceo-reconnect", trace("0".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: ceoReconnect.id } })).agentId).toBe(ceoAgentId);
+
+    const ceoOldGrant = reportActionOutputSchema.parse((await report(original, "old-grant-ceo-again", trace("7".repeat(64)), "Monologue CEO")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: ceoOldGrant.id } })).agentId).toBe(ceoAgentId);
+    expect(await fixture.db.agent.count({ where: { workspaceId: workspace.id, name: "Monologue CEO", deletedAt: null } })).toBe(1);
+
+    const assistantAAgain = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-a-again", trace("8".repeat(64)), "Assistant")).structuredContent);
+    const assistantBAgain = reportActionOutputSchema.parse((await report(original, "old-grant-assistant-b-again", trace("9".repeat(64)), "Assistant")).structuredContent);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: assistantAAgain.id } })).agentId).toBe(assistantAId);
+    expect((await fixture.db.action.findUniqueOrThrow({ where: { id: assistantBAgain.id } })).agentId).toBe(assistantBId);
+    expect(await fixture.db.agent.count({ where: { workspaceId: workspace.id, name: "Assistant", deletedAt: null } })).toBe(2);
+  });
+
+  it("does not revive a soft-deleted Grok Bot after the same or a rotated digest", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { id: "grok-deleted-reconnect-fixture", name: "Deleted reconnect fixture", ownerId: "u1" } });
+    const original = await connectedCursor(workspace.id);
+    const first = reportActionOutputSchema.parse((await report(original, "deleted-reconnect-before", trace("ab".repeat(32)), "Deleted Desk")).structuredContent);
+    const agentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: first.id } })).agentId!;
+    await deleteAgent(workspace.id, agentId, "u1");
+    expect(await report(original, "deleted-reconnect-same-digest", trace("ab".repeat(32)), "Deleted Desk")).toMatchObject({ isError: true });
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: agentId } })).toMatchObject({ deletedAt: expect.any(Date) });
+
+    const reconnect = await connectedCursor(workspace.id);
+    const rotated = reportActionOutputSchema.parse((await report(reconnect, "deleted-reconnect-rotated", trace("cd".repeat(32)), "Deleted Desk")).structuredContent);
+    const rotatedAgentId = (await fixture.db.action.findUniqueOrThrow({ where: { id: rotated.id } })).agentId!;
+    expect(rotatedAgentId).not.toBe(agentId);
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: agentId } })).toMatchObject({ deletedAt: expect.any(Date) });
+    expect(await fixture.db.agent.findUniqueOrThrow({ where: { id: rotatedAgentId } })).toMatchObject({ deletedAt: null, name: "Deleted Desk" });
+  });
 });
 
 describe("MCP OAuth and reporting", () => {
@@ -455,9 +524,12 @@ describe("MCP OAuth and reporting", () => {
     expect(duplicate.result.structuredContent).toEqual({ ...first.result.structuredContent, duplicate: true });
     const row = await fixture.db.action.findUniqueOrThrow({ where: { id: first.result.structuredContent.id } });
     expect(row).toMatchObject({ workspaceId: "w1", source: "self_reported", agentName: "Test MCP agent" });
-    const reconnected = await grant(), reconnectedTokens = await exchangeOAuthToken(reconnected.form);
+    const reconnected = await grant("w1", "u1", "none", "actions:write", "  test mcp agent ");
+    const reconnectedTokens = await exchangeOAuthToken(reconnected.form);
     const reconnectedContext = await authenticateMcpRequest(bearer(reconnectedTokens.access_token));
     expect(reconnectedContext?.agent.id).toBe(row.agentId);
+    expect(await fixture.db.action.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ agentId: row.agentId });
+    expect(await fixture.db.agent.count({ where: { workspaceId: "w1", connectedByUserId: "u1", grokBotIdentity: null, deletedAt: null, name: { in: ["Test MCP agent", "test mcp agent"] } } })).toBe(1);
     const other = await grant("w2", "u2"), otherTokens = await exchangeOAuthToken(other.form);
     const second = await (await rpc(otherTokens.access_token, "tools/call", { name: "report_action", arguments: action })).json();
     expect(second.result.structuredContent.id).not.toBe(row.id);
@@ -467,6 +539,16 @@ describe("MCP OAuth and reporting", () => {
     expect((await rpc(tokens.access_token, "tools/list")).status).toBe(401);
     const refresh = new URLSearchParams({ grant_type: "refresh_token", client_id: g.client.client_id, resource: mcpResource(), refresh_token: tokens.refresh_token });
     await expect(exchangeOAuthToken(refresh)).rejects.toMatchObject({ code: "invalid_grant" });
+  });
+
+  it("creates a new MCP agent for a genuinely new client name", async () => {
+    const workspace = await fixture.db.workspace.create({ data: { name: "New MCP agent", ownerId: "u1" } });
+    const first = await grant(workspace.id, "u1", "none", "actions:write", "Claude Code");
+    const second = await grant(workspace.id, "u1", "none", "actions:write", "Research Desk");
+    const firstContext = await authenticateMcpRequest(bearer((await exchangeOAuthToken(first.form)).access_token));
+    const secondContext = await authenticateMcpRequest(bearer((await exchangeOAuthToken(second.form)).access_token));
+    expect(firstContext?.agent.id).toBeTruthy();
+    expect(secondContext?.agent.id).not.toBe(firstContext?.agent.id);
   });
 
   it("handles RFC7009 revocation, origin rejection, and malformed form parameters", async () => {
