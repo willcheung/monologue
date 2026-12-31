@@ -23,8 +23,9 @@ describe("MorningBrief demoMode", () => {
     expect(html).not.toMatch(/didn(?:'|&#x27;)t run/);
     expect(html).toContain('href="/demo?action=demo-ivy-contract"');
     expect(html).toContain('href="/demo?action=demo-casey-review"');
-    expect(html).toContain(">Resolve</button>");
-    expect(html).toContain(">Dismiss</button>");
+    expect(html).toContain(">Clear</button>");
+    expect(html).toContain(">Clear all</button>");
+    expect(html).not.toMatch(/>Sent the signed contract to legal\.<\/a>/);
     expect(html).toContain(">Pause watch</button>");
     expect(html).not.toContain("/api/actions/");
     expect(html).not.toContain("/feed?");

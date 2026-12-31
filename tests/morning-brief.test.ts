@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMorningBrief, isQuietMorningBrief, morningBriefOlderOpenCount, morningBriefOvernightOpenCount, morningBriefSince, splitOpenBriefItems } from "@/lib/morning-brief";
+import { groupMorningBrief, isQuietMorningBrief, morningBriefOpenCount, morningBriefOlderOpenCount, morningBriefOvernightOpenCount, morningBriefSince, splitOpenBriefItems } from "@/lib/morning-brief";
 import { isOpenItem } from "@/lib/constants";
 
 const agent = { name: "Codex", displayName: null };
@@ -20,11 +20,11 @@ describe("morning brief grouping", () => {
     expect(morningBriefSince(now, "America/Los_Angeles").toISOString()).toBe("2026-12-20T02:00:00.000Z");
   });
 
-  it("puts needs-you first, then failed and waiting, and keeps recently triaged items undoable", () => {
+  it("groups open items and excludes triaged reports regardless of when they were triaged", () => {
     const since = new Date("2026-12-19T18:00:00Z");
     const brief = groupMorningBrief({
       since, timeZone: "UTC",
-      openAndRecent: [
+      openItems: [
         row({ id: "needs", attention: "needs_you", summary: "Approve the refund" }),
         row({ id: "fail", status: "failed", summary: "Send failed" }),
         row({ id: "wait", summary: "Settlement pending" }),
@@ -39,8 +39,9 @@ describe("morning brief grouping", () => {
       amounts: [{ value: 10, currency: "USD" }, { value: 2.5, currency: "usd" }, { value: 4, currency: "EUR" }],
     });
     expect(brief.needsYou.map(item => item.id)).toEqual(["needs"]);
-    expect(brief.failed.map(item => item.id)).toEqual(["fail", "cleared"]);
+    expect(brief.failed.map(item => item.id)).toEqual(["fail"]);
     expect(brief.waiting.map(item => item.id)).toEqual(["wait"]);
+    expect(morningBriefOpenCount(brief)).toBe(3);
     expect(brief.hasntReported).toEqual([]);
     expect(brief.done).toEqual([
       { agentId: "agent-1", agentName: "Codex", count: 2 },
@@ -63,7 +64,7 @@ describe("morning brief grouping", () => {
     const since = new Date("2026-12-19T18:00:00Z");
     const brief = groupMorningBrief({
       since, timeZone: "UTC",
-      openAndRecent: [
+      openItems: [
         row({ id: "new-fail", status: "failed", summary: "Send failed overnight", occurredAt: new Date("2026-12-20T08:00:00Z") }),
         row({ id: "old-fail", status: "failed", summary: "Old untriaged failure", occurredAt: new Date("2026-10-03T12:00:00Z") }),
         row({ id: "old-wait", summary: "Old waiting item", occurredAt: new Date("2026-12-18T12:00:00Z") }),
@@ -83,7 +84,7 @@ describe("morning brief grouping", () => {
 
   it("builds an empty quiet brief when a workspace has no reports or watched agents", () => {
     const since = new Date("2026-12-19T18:00:00Z");
-    const brief = groupMorningBrief({ since, timeZone: "UTC", openAndRecent: [], completed: [], amounts: [] });
+    const brief = groupMorningBrief({ since, timeZone: "UTC", openItems: [], completed: [], amounts: [] });
     expect(brief).toMatchObject({
       needsYou: [], failed: [], waiting: [], hasntReported: [], done: [], doneItems: [], doneCount: 0, reportedAmounts: [],
     });

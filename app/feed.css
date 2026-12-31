@@ -28,6 +28,23 @@
 .morning-brief-item a { text-decoration: underline; text-underline-offset: 3px; }
 .morning-brief-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .morning-brief-actions button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
+.morning-brief-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.morning-brief-group-heading h3 { margin: 0; }
+.morning-brief-group-heading button,
+.morning-brief-open-item .morning-brief-actions :is(a,button) {
+  display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; font-size: 12px;
+}
+.morning-brief-group-heading button { padding: 0 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.morning-brief-group-heading button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.morning-brief-item.morning-brief-open-item { flex-direction: row; align-items: center; gap: 8px; padding: 3px 0; }
+.morning-brief-open-item .morning-brief-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; margin: 0; color: var(--ink); font-size: 13px; line-height: 1.35;
+}
+.morning-brief-open-item .morning-brief-meta { margin: 2px 0 0; font-size: 12px; line-height: 1.35; }
+.morning-brief-meta a { display: inline-block; margin-inline-start: 8px; white-space: nowrap; }
+.morning-brief-open-item .morning-brief-actions { flex-wrap: nowrap; }
+.morning-brief-open-item .morning-brief-actions a { padding: 0 5px; }
 .morning-brief-done li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .morning-brief-amounts { margin: 12px 0 10px; font-size: 13px; color: var(--muted); }
 .agent-schedule { margin: 28px 0; padding: 22px 0; border-top: 1px solid var(--line); }
@@ -37,7 +54,7 @@
 .agent-watch-status { display: block; margin-top: 8px; color: var(--muted); }
 .triage-tag { display: inline-flex; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #efede7; color: #66635d; font-size: 10px; font-weight: 700; text-transform: lowercase; }
 @media (max-width: 760px) {
-  .morning-brief-item { flex-direction: column; }
+  .morning-brief-item:not(.morning-brief-open-item) { flex-direction: column; }
 }
 .workspace-feed .intro p { margin-top: 12px; font-size: 15px; }
 .workspace-feed .intro a, .feed-summary a { text-decoration: underline; text-underline-offset: 3px; }
