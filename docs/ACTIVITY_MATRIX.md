@@ -1,6 +1,6 @@
 # Recorded agent activity
 
-Recap includes a 28-calendar-day activity snapshot alongside the existing weekly ledger, daily report and profile sharing. It uses the existing React, Next.js, Lucide and canvas sharing infrastructure without adding runtime dependencies. The browser suite uses Playwright as a development dependency.
+Recap includes a 28-calendar-day activity snapshot alongside the weekly ledger and recap sharing. It uses the existing React, Next.js, Lucide and canvas sharing infrastructure without adding runtime dependencies. The browser suite uses Playwright as a development dependency.
 
 ## Aggregate contract
 
@@ -16,7 +16,7 @@ Empty dates have zero counts. Active days are dates with at least one completed 
 
 ## Matrix and sharing
 
-The 28-day matrix and seven-day stacked chart share one activity section. Above 850px they sit side by side, with a narrower matrix on the left and a wider weekly chart on the right. At narrower widths they stack in that order. One compact stats row shows 28-day action and agent totals plus the current streak; the weekly chart has no repeated headline totals. Each chart labels its own date range and retains its own static share action. Weekly highlights and the daily report remain below the combined section.
+The 28-day matrix and seven-day stacked chart share one activity section. Above 850px they sit side by side, with a narrower matrix on the left and a wider weekly chart on the right. At narrower widths they stack in that order. One compact stats row shows 28-day action and agent totals plus the current streak; the weekly chart has no repeated headline totals. Each chart labels its own date range and retains its own static share action. Weekly highlights appear below the combined section.
 
 Sunday through Saturday form seven rows. Chronological week columns contain 28 real dates, with neutral outlined padding outside the period. Arrow keys move by a day vertically or a week horizontally; Home/End jump to range edges. Every real day has an accessible exact date/count label, a 44px touch target, and persistent selectable details.
 

@@ -14,8 +14,8 @@ import { acceptWorkspaceInvitation, createSharedWorkspace, ensurePersonalWorkspa
 import { credentialMembershipValid, workspaceAccess } from "@/lib/workspace-access";
 import { authenticateApiRequest, createWorkspaceAgentApiKey, DEFAULT_AGENT_SCOPES } from "@/lib/api-keys";
 import { approveAgentConnection, claimAgentConnection, createAgentConnection } from "@/lib/agent-connections";
-import { createAction } from "@/lib/actions";
-import { dailyWorkspaceReport, saveReportSettings } from "@/lib/workspace-reports";
+import { createAction, listActions } from "@/lib/actions";
+import { saveReportSettings } from "@/lib/workspace-reports";
 import { isWorkspaceDev } from "@/lib/runtime";
 import { requireSameOrigin } from "@/lib/workspace-http";
 import { listBriefingConnections } from "@/lib/briefing-connections";
@@ -70,7 +70,7 @@ describe("shared workspaces", () => {
     expect(profile?.recentActions).toHaveLength(12);
     expect(profile?.recentActions[0]).toMatchObject({ agentName: "Scout", reportedByUser: { name: owner.name } });
     expect(profile?.recentActions[0].metadata).toEqual({ before: "a", after: "b" });
-    expect(await listRecapAgents(workspace.id)).toEqual([{ id: agent.id, name: "Scout", connectedByName: owner.name, locked: false }]);
+    expect(await listRecapAgents(workspace.id)).toEqual([{ id: agent.id, name: "Scout", connectedByName: owner.name }]);
   });
 
   it("reads profile dates from reports written as SQLite millisecond timestamps", async () => {
@@ -389,15 +389,14 @@ describe("shared workspaces", () => {
       emailEnabled: false, timeZone: "America/Los_Angeles",
     });
   });
-  it("includes only the selected workspace's daily activity and original person", async () => {
+  it("includes only the selected workspace's actions with original person attribution", async () => {
     const workspace = await createSharedWorkspace("owner", "Report isolation");
     const key = await createWorkspaceAgentApiKey(workspace.id, "Codex", "owner");
     const credential = (await authenticateApiRequest(bearer(key.key)))!;
     const action = await createAction({ ...report, agentId: credential.agentId! }, workspace.id, key.id);
-    const reportResult = await dailyWorkspaceReport(workspace.id, new Date(Date.now()+1000));
-    expect(reportResult.actions.map(row => row.id)).toEqual([action.action.id]);
-    expect(reportResult.actions[0].reportedByUser?.name).toBe("owner");
-    expect(reportResult.people).toBe(1);
+    const actions = await listActions({}, workspace.id);
+    expect(actions.map(row => row.id)).toEqual([action.action.id]);
+    expect(actions[0].reportedByUser?.name).toBe("owner");
   });
   it("lists a person's agents across accessible workspaces without including teammates or other accounts", async () => {
     const personal = await ensurePersonalWorkspace("member");

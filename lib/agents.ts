@@ -117,23 +117,18 @@ export async function listAgentSummaries(workspaceId: string) {
   return agentSummariesForWorkspaces([workspaceId]);
 }
 
-// Recap already has the weekly counts. Avoid reading every agent's full
-// history, connections and system breakdown just to label its profile link.
+// The weekly ledger already applies feed access. The chart only needs labels.
 export async function listRecapAgents(workspaceId: string) {
-  const [agents, access] = await Promise.all([
-    db.agent.findMany({
-      where: { workspaceId, deletedAt: null },
-      select: {
-        id: true, name: true, displayName: true, feedEligibleAt: true,
-        connectedByUser: { select: { name: true } },
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    }),
-    pageFeedAccess(workspaceId),
-  ]);
+  const agents = await db.agent.findMany({
+    where: { workspaceId, deletedAt: null },
+    select: {
+      id: true, name: true, displayName: true,
+      connectedByUser: { select: { name: true } },
+    },
+    orderBy: [{ id: "asc" }],
+  });
   return agents.map(agent => ({
     id: agent.id, name: agentDisplayName(agent), connectedByName: agent.connectedByUser?.name,
-    locked: access.accessFor(agent.id, agent.feedEligibleAt !== null) === "locked",
   }));
 }
 

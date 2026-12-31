@@ -48,6 +48,20 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("morning brief email", () => {
+  it("gives grouped Done links the exact sub-bot and workspace filters", () => {
+    const grokBotName = "@willcheung X Distribution & <news>";
+    const email = emailFor({
+      ...brief, doneCount: 1, doneItems: [],
+      done: [{ agentId: "shared-bot", agentName: grokBotName, count: 1, grokBotName }],
+    });
+    const href = email.text.split("\n").map(line => line.trim()).find(line => line.includes("grokBotName="))!;
+    expect(Object.fromEntries(new URL(href).searchParams)).toEqual({
+      workspaceId: "ws-1", ref: "digest", agentId: "shared-bot", grokBotName, status: "completed", from: brief.since,
+    });
+    expect(email.html).toContain(escapeForAssert(grokBotName));
+    expect(email.html).toContain(escapeForAssert(href));
+  });
+
   it("leads with overnight activity and names older open backlog separately", () => {
     expect(morningBriefSubject(brief)).toBe("1 needs you, 1 hasn't reported, 3 done overnight");
     expect(morningBriefSubject({ ...brief, doneCount: 0, done: [], doneItems: [], needsYou: [], hasntReported: brief.hasntReported })).toBe("1 hasn't reported");

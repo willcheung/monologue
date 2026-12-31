@@ -208,7 +208,7 @@ The cookie is HTTP-only, `SameSite=Lax`, and limited to the site host, so it is 
 
 Search and filters apply to the workspace shown in the header. Select an agent by its name and the person who connected it. Remove a single filter to widen a search, or choose **Clear all filters** to start over in the same workspace. **Open items** shows pending and failed reports that are still unresolved. **Refresh** checks for new reports without changing workspaces. When the workspace has activity, the feed opens with a morning brief of what needs you, what failed, what is waiting elsewhere, what got done since 6:00 PM yesterday, and which watched agents haven't reported.
 
-Dates selected in the feed include the full day in your browser’s time zone. Recap links keep their exact time window when you change another filter. The daily report counts all visible reports in the last 24 hours, shows the newest 12 and links to the full list. Select a count to review the reports behind it.
+Dates selected in the feed include the full day in your browser’s time zone. Recap links keep their exact time window when you change another filter. Select a Done row in the morning brief to see that agent’s completed overnight reports.
 
 Open an action to see its receipt. **Copy receipt link** includes only the workspace and action IDs. A hosted link requires an existing member to sign in, and grants no additional access. Press Escape to return to the feed.
 
@@ -315,6 +315,6 @@ MIT
 
 ### Shared-workspace development preview
 
-Run `npm run dev:workspace`, then open `http://localhost:3100/feed`. This starts the same application with an isolated SQLite database and synthetic sample accounts. Use the sample-account selector to try personal/shared feeds, invitations, member removal, assistant destinations, and daily report settings. Team settings include a development-only Free/Plus switch.
+Run `npm run dev:workspace`, then open `http://localhost:3100/feed`. This starts the same application with an isolated SQLite database and synthetic sample accounts. Use the sample-account selector to try personal/shared feeds, invitations, member removal, assistant destinations, and morning email settings. Team settings include a development-only Free/Plus switch.
 
 The launcher suppresses hosted database/provider credentials and binds to loopback. No production data is loaded, no email or Slack messages are sent, and no daily delivery job or checkout is connected. Stop with Ctrl+C. Development account switching is unavailable in production. See [workspace architecture](docs/HOSTED_ARCHITECTURE.md#shared-workspaces) for authorization and migration details.

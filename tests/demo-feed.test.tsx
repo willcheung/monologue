@@ -99,6 +99,17 @@ describe("Public sample feed", () => {
     expect(html).toContain('href="/sign-in"');
   });
 
+  it("uses the sample agent query to show only completed actions and offer a reset", async () => {
+    const html = await markup(await DemoPage({ searchParams: Promise.resolve({ agent: "Casey · Coding agent" }) }));
+    const timeline = html.slice(html.indexOf('id="timeline"'));
+    expect(timeline).toContain("Casey · Coding agent · 2 completed");
+    expect(timeline).toContain("action=demo-casey-push");
+    expect(timeline).not.toContain("action=demo-casey-deploy");
+    expect(timeline).not.toContain("action=demo-sam-booked");
+    expect(timeline).toContain('href="/demo#timeline">Clear filter');
+    expect(touched.database).not.toHaveBeenCalled();
+  });
+
   it("opens only fixture actions and ignores ids that could belong to a workspace", async () => {
     const detail = await markup(await DemoPage({ searchParams: Promise.resolve({ action: "demo-casey-deploy" }) }));
     expect(detail).toContain('role="dialog"');

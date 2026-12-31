@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 export function agentDisplayName(agent: { name: string; displayName: string | null }) {
   return agent.displayName?.trim() || agent.name;
 }
@@ -39,8 +41,30 @@ export function privateAgentLabels(agents: { id: string; name: string; person?: 
 
 export const actionAgent = { select: { name: true, displayName: true } } as const;
 
+export const actionAgentWithBotIdentity = { select: { ...actionAgent.select, grokBotIdentity: true } } as const;
+
+export function sharedGrokBotName(action: {
+  metadata?: Prisma.JsonValue;
+  agent: { grokBotIdentity?: string | null } | null;
+}) {
+  if (action.agent?.grokBotIdentity) return "";
+  const metadata = action.metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return "";
+  const name = typeof metadata.grokBotName === "string" ? metadata.grokBotName.trim() : "";
+  return name.length <= 100 ? name : "";
+}
+
 export function withAgentName<T extends { agentName: string; agent: { name: string; displayName: string | null } | null }>(
   { agent, ...action }: T,
 ) {
   return { ...action, agentName: agent ? agentDisplayName(agent) : action.agentName };
+}
+
+export function withFeedAgentName<T extends Parameters<typeof sharedGrokBotName>[0] & {
+  agentName: string;
+  agent: { name: string; displayName: string | null; grokBotIdentity?: string | null } | null;
+}>(row: T, botFilter?: string) {
+  const action = withAgentName(row);
+  if (!botFilter || sharedGrokBotName(row) !== botFilter || action.agentName === botFilter) return action;
+  return { ...action, agentName: `${botFilter} · ${action.agentName}` };
 }

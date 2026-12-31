@@ -5,14 +5,14 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryPresentation } from "@/lib/constants";
-import { feedFilters, feedHref, feedStatuses } from "@/lib/feed-query";
-import type { ActionFilters } from "@/lib/actions";
+import { feedFilters, feedHref, feedStatuses, type FeedFilters } from "@/lib/feed-query";
 import { actionDateBounds } from "@/lib/action-dates";
 import type { feedOptions } from "@/lib/feed-page";
 import { useBrowserTime, utcTimestamp } from "@/lib/use-browser-time";
+import { scrollToTimeline } from "./timeline-target";
 
 type Options = Awaited<ReturnType<typeof feedOptions>>;
-type FilterKey = Exclude<keyof ActionFilters, "search" | "open">;
+type FilterKey = Exclude<keyof FeedFilters, "search" | "grokBotName">;
 
 function statusLabel(status: string) {
   return status === "attention" ? "Open items" : status[0].toUpperCase() + status.slice(1);
@@ -54,10 +54,15 @@ function DateFilter({ name, value = "" }: { name: "from" | "to"; value?: string 
 }
 
 function AgentFilter({ choices, params, selectedAgent }: {
-  choices: Options["agentChoices"]; params: ActionFilters; selectedAgent?: string;
+  choices: Options["agentChoices"]; params: FeedFilters; selectedAgent?: string;
 }) {
-  const [selected, setSelected] = useState(params.agentId ? `id:${params.agentId}` : params.agent ? `name:${params.agent}` : "");
-  const items = choices.map(({ id, label }) => ({ value: id ? `id:${id}` : `name:${label}`, label }));
+  const scoped = params.grokBotName !== undefined;
+  const [selected, setSelected] = useState(scoped ? "brief" : params.agentId ? `id:${params.agentId}` : params.agent ? `name:${params.agent}` : "");
+  const items = choices.map(({ id, label }) => ({
+    value: id ? `id:${id}` : `name:${label}`,
+    label: scoped && (id ? id === params.agentId : label === params.agent) ? `${label} · all reports` : label,
+  }));
+  if (scoped) items.unshift({ value: "brief", label: params.grokBotName || selectedAgent || params.agent || "Selected agent" });
   if (selected && !items.some(item => item.value === selected)) {
     items.unshift({ value: selected, label: selectedAgent || params.agent || "Selected agent" });
   }
@@ -66,7 +71,10 @@ function AgentFilter({ choices, params, selectedAgent }: {
       <option value="">All agents</option>
       {items.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
     </select>
-    {selected && <input type="hidden" name={selected.startsWith("id:") ? "agentId" : "agent"} value={selected.slice(selected.indexOf(":") + 1)} />}
+    {selected === "brief" ? <>
+      <input type="hidden" name={params.agentId ? "agentId" : "agent"} value={params.agentId ?? params.agent} />
+      <input type="hidden" name="grokBotName" value={params.grokBotName} />
+    </> : selected && <input type="hidden" name={selected.startsWith("id:") ? "agentId" : "agent"} value={selected.slice(selected.indexOf(":") + 1)} />}
   </label>;
 }
 
@@ -75,7 +83,7 @@ function choicesWithCurrent(choices: string[] = [], current?: string) {
 }
 
 export function Filters({ workspaceId, params, selectedAgent }: {
-  workspaceId: string; params: ActionFilters; selectedAgent?: string;
+  workspaceId: string; params: FeedFilters; selectedAgent?: string;
 }) {
   const router = useRouter();
   const local = useBrowserTime();
@@ -111,6 +119,18 @@ export function Filters({ workspaceId, params, selectedAgent }: {
     }
   }, [loadOptions]);
 
+  function navigateFromTimeline(href: string) {
+    if (window.location.hash !== "#timeline") return false;
+    const target = `${href}#timeline`;
+    if (window.location.pathname + window.location.search + window.location.hash === target) scrollToTimeline();
+    else router.push(target, { scroll: false });
+    return true;
+  }
+
+  function keepTimeline(href: string, event: { preventDefault(): void }) {
+    if (navigateFromTimeline(href)) event.preventDefault();
+  }
+
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = new URLSearchParams();
@@ -124,13 +144,15 @@ export function Filters({ workspaceId, params, selectedAgent }: {
     }
     setRangeError(false);
     menu.current!.open = false;
+    const href = feedHref(workspaceId, filters);
+    if (navigateFromTimeline(href)) return;
     window.scrollTo({ top: 0, behavior: "instant" });
-    router.push(feedHref(workspaceId, filters));
+    router.push(href);
   }
 
   const active: [FilterKey, string][] = [];
-  if (params.agentId) active.push(["agentId", options?.agentChoices.find(item => item.id === params.agentId)?.label || selectedAgent || "Selected agent"]);
-  if (params.agent) active.push(["agent", params.agent]);
+  if (params.agentId) active.push(["agentId", params.grokBotName || options?.agentChoices.find(item => item.id === params.agentId)?.label || selectedAgent || "Selected agent"]);
+  if (params.agent) active.push(["agent", params.grokBotName || params.agent]);
   if (params.category) active.push(["category", categoryPresentation(params.category).label]);
   if (params.status) active.push(["status", statusLabel(params.status)]);
   if (params.system) active.push(["system", params.system]);
@@ -138,6 +160,7 @@ export function Filters({ workspaceId, params, selectedAgent }: {
   if (params.from) active.push(["from", `From ${dateLabel(params.from, local)}`]);
   if (params.to) active.push(["to", `To ${dateLabel(params.to, local)}`]);
   const reset = feedHref(workspaceId);
+  const clearSearch = feedHref(workspaceId, { ...params, search: undefined });
 
   return (
     <form className="filters" method="get" onSubmit={apply} role="search">
@@ -145,7 +168,8 @@ export function Filters({ workspaceId, params, selectedAgent }: {
       <div className="search-box">
         <button type="submit" aria-label="Search"><Search size={18} /></button>
         <input name="search" defaultValue={params.search} maxLength={300} placeholder="Search actions" aria-label="Search actions" />
-        {params.search && <Link href={feedHref(workspaceId, { ...params, search: undefined })} aria-label="Clear search"><X size={16} /></Link>}
+        {params.search && <Link href={clearSearch} onNavigate={event => keepTimeline(clearSearch, event)}
+          aria-label="Clear search"><X size={16} /></Link>}
       </div>
       <details ref={attachMenu} suppressHydrationWarning className="filter-menu" onToggle={event => {
         setOpen(event.currentTarget.open);
@@ -175,20 +199,34 @@ export function Filters({ workspaceId, params, selectedAgent }: {
             : "Loading filter choices…"}</div>}
           {rangeError && <p role="alert">Choose an end date on or after the start date.</p>}
           <div className="filter-actions">
-            <Link href={reset} onClick={() => { menu.current!.open = false; }}>Clear</Link>
+            <Link href={reset} onNavigate={event => {
+              menu.current!.open = false;
+              keepTimeline(reset, event);
+            }}>Clear</Link>
             <button type="submit">Apply filters</button>
           </div>
         </div> : <>
           <span role="status">Loading filter choices…</span>
           {active.map(([key]) => <input key={key} type="hidden" name={key} value={params[key] ?? ""} />)}
+          {params.grokBotName !== undefined && <input type="hidden" name="grokBotName" value={params.grokBotName} />}
         </>}
       </details>
       {!open && active.length > 0 && <div className="active-filters">
-        {active.map(([key, label]) => <Link key={key} aria-label={`Remove ${key === "agentId" ? "agent" : key} filter`}
-          title={label} href={feedHref(workspaceId, { ...params, [key]: undefined })}>
-          <span>{label}</span><X size={14} />
-        </Link>)}
-        <Link className="clear-filters" href={reset}>Clear all filters</Link>
+        {active.map(([key, label]) => {
+          const agent = key === "agentId" || key === "agent";
+          const href = feedHref(workspaceId, {
+            ...params, [key]: undefined,
+            ...(agent && { grokBotName: undefined }),
+          });
+          return <Link key={key} aria-label={`Remove ${agent ? "agent" : key} filter`} href={href} title={label}
+            onNavigate={event => {
+              if (navigateFromTimeline(href)) event.preventDefault();
+              else window.scrollTo({ top: 0, behavior: "instant" });
+            }}>
+            <span>{label}</span><X size={14} />
+          </Link>;
+        })}
+        <Link className="clear-filters" href={reset} onNavigate={event => keepTimeline(reset, event)}>Clear all filters</Link>
       </div>}
     </form>
   );

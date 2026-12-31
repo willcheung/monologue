@@ -27,7 +27,7 @@ Implemented in the application:
 - workspace-scoped 28-day recorded activity matrix and privacy-controlled static PNG sharing ([aggregate contract](ACTIVITY_MATRIX.md))
 - optional OAuth MCP reporting and timeline reading under one workspace-scoped connection approval
 - personal and shared workspaces, member invitations, workspace selection, and person attribution
-- private daily workspace summaries and contextual prompts for agent-generated briefings
+- private morning briefs and weekly recaps and contextual prompts for agent-generated briefings
 - expected agent schedules, a silence watchdog, and a morning email that starts on for new workspaces
 
 ## Repository policy
@@ -91,14 +91,14 @@ Route groups organize code without appearing in public URLs. The application rou
 /feed                authenticated action feed
 /agents              authenticated selected-workspace agent roster
 /agents/[agentId]    authenticated private agent profile and track record
-/recap               authenticated private 28-day activity, weekly recap and daily summary
+/recap               authenticated private 28-day activity and weekly recap
 /settings/keys       add agents and create API keys
 /workspaces          list and select workspaces, create shared workspaces, invite or delete as owner
 /settings/workspaces redirect to /workspaces
 /settings/workspace  selected workspace: invite and manage members
 /settings/reports    morning email settings for personal and shared workspaces
 /join                accept an email-bound workspace invitation
-/reports             redirect to Recap’s daily summary
+/reports             redirect to Recap
 /api/agents/[agentId]/schedule  signed-in expected schedule for a workspace agent
 /api/agents/[agentId]/watch     signed-in pause or resume for a watched agent
 /api/cron/morning-brief         hourly morning email, authorized by CRON_SECRET
@@ -378,15 +378,15 @@ Owners manage invitations, members, and report settings. Members see the shared 
 
 Removing a member revokes their workspace credentials and approved connection claims while preserving action history and original person attribution. REST/MCP credentials and OAuth code/refresh exchange check current membership. Same-named assistants are resolved by workspace and connecting person. Retry deduplication uses stable agent identity when present; legacy name-based uniqueness applies only to actions without an agent ID.
 
-Recap shows the selected workspace's 28-day activity matrix and current streak, seven-day ledger and last 24 hours on the same page, with original person attribution in shared workspaces. The daily report aggregates all visible rows by person and status and reads the newest 12 summaries in the same transaction. Links to the full list and individual totals use the same 24-hour window, ending just before the capture time. The feed’s `attention` filter, labeled Open items, includes pending and failed reports that are still unresolved. The reporting API still accepts only `completed`, `pending` and `failed`. Optional `attention: needs_you` marks a pending report as waiting on the user. Optional `resolvesExternalId` closes an earlier open pending report from the same agent and system.
+Recap shows the selected workspace's 28-day activity matrix and current streak alongside the seven-day ledger, with original person attribution in shared workspaces. The feed’s `attention` filter, labeled Open items, includes pending and failed reports that are still unresolved. The reporting API still accepts only `completed`, `pending` and `failed`. Optional `attention: needs_you` marks a pending report as waiting on the user. Optional `resolvesExternalId` closes an earlier open pending report from the same agent and system.
 
 New personal and shared workspaces start with the morning email on at 9:00 AM America/New_York. Owners can turn it off at `/settings/reports`. Existing workspaces keep any saved preference, and workspaces that never saved settings stay off. Delivery uses the existing Resend sender when `RESEND_API_KEY` and `MONOLOGUE_EMAIL_FROM` are configured. An hourly Vercel cron calls `/api/cron/morning-brief`. The route fails closed unless `CRON_SECRET` is set, and it accepts only `Authorization: Bearer <CRON_SECRET>`. The email leads with overnight activity since 6:00 PM yesterday in the workspace time zone, lists those reported items in compact rows, shows a few overnight completions with a link to the rest when more arrived, and collapses older untriaged open items into a separate backlog count. A morning with only older open items still sends so the backlog stays visible; a truly quiet morning with no overnight reports, no open items, and no silence alerts is skipped. Overdue watched agents are computed on read from the expected schedule, last report, grace period, and time zone. Copy says an agent hasn't reported; it does not claim the agent failed to run. Apply the additive `20261221000000_silence_watchdog` migration before enabling the cron.
 
-Recap generates copyable weekly briefing, project catch-up and coordination-check prompts for the displayed workspace and the same seven calendar days, including timezone and daylight-saving boundaries. Every prompt includes this instance's MCP setup, reuses an existing connection when available, and uses the same combined read-and-write setup prompt if missing. The agent handles connection setup through its supported secure flow; the UI has no separate connection checklist and does not preflight a browser account's connection inventory. Disabled MCP instructs the agent to stop and ask for instance setup. Each prompt requests paginated read_timeline results, scoped report links and a distinction between reported facts and inferences. Supporting links carry an explicit workspace ID resolved against current membership. Older `/reports` links forward their workspace to Recap’s daily section, where membership is checked before any report query. Recap also checks explicit workspace links against current membership. Old weekly-briefing feed links redirect to Recap. Prompt copying does not authorize reading or execute work.
+Recap generates copyable weekly briefing, project catch-up and coordination-check prompts for the displayed workspace and the same seven calendar days, including timezone and daylight-saving boundaries. Every prompt includes this instance's MCP setup, reuses an existing connection when available, and uses the same combined read-and-write setup prompt if missing. The agent handles connection setup through its supported secure flow; the UI has no separate connection checklist and does not preflight a browser account's connection inventory. Disabled MCP instructs the agent to stop and ask for instance setup. Each prompt requests paginated read_timeline results, scoped report links and a distinction between reported facts and inferences. Supporting links carry an explicit workspace ID resolved against current membership. Older `/reports` links forward their workspace to Recap, which checks explicit workspace links against current membership before querying activity. Old weekly-briefing feed links redirect to Recap. Prompt copying does not authorize reading or execute work.
 
 ## Isolated workspace development
 
-Run `npm run dev:workspace` to migrate and seed `prisma/workspace-dev.db` and start a loopback-only app at `http://localhost:3100/feed`. The launcher provides its own local configuration, suppresses inherited hosted credentials, and never copies customer data. Seed data is synthetic and confined to that database. Sample people and a shared project let contributors test joining, privacy, daily summaries and contextual briefing prompts without external services.
+Run `npm run dev:workspace` to migrate and seed `prisma/workspace-dev.db` and start a loopback-only app at `http://localhost:3100/feed`. The launcher provides its own local configuration, suppresses inherited hosted credentials, and never copies customer data. Seed data is synthetic and confined to that database. Sample people and a shared project let contributors test joining, privacy, morning briefs and contextual briefing prompts without external services.
 
 Development impersonation requires NODE_ENV=development, MONOLOGUE_WORKSPACE_DEV=1, a loopback HTTP auth origin, a file database, no hosted database credentials, and no Vercel deployment marker. It returns unavailable in production. Real cloud deployment continues to require browser authentication and hosted environment configuration. The development server binds only to 127.0.0.1 and should not be exposed publicly.
 
